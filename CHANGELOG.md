@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unpublished]
+## [3.7.0] - 2026-11-29
 ### Added
 - **Spielmechanik-Versionsanzeige, Filter & Spezifikations-/Vergleichs-Modal unter `/admin/super`** (`src/app/admin/super-admin/components/super-admin-research.*`, `src/app/admin/super-admin/super-admin.spec.ts`): Im Forschungsdaten-Tab wird nun für jedes abgeschlossene Spiel die Spielmechanik-Version (`v3` / `v2`) angezeigt und lässt sich per Dropdown filtern; ein Klick auf die Version öffnet die rein deklarative Spielmechanik-Beschreibung (inkl. JSON-Export) samt direktem Versionsvergleich zu anderen Mechanik-Versionen.
 - **Zufällige gleichwertige Runde-1-Startvarianten & Telemetrie** (`src/app/game/board/starter-presets.*`, `src/app/game/board/board.*`, `src/app/game/game.service.ts`, `src/app/types.ts`, `src/app/shared/telemetry.service.ts`, `functions/src/telemetry.service.ts`, `src/app/admin/super-admin/components/super-admin-stats.ts`): Optionaler Button *„Beispiel-Start anlegen“* im Willkommens- und „Noch nichts angebaut“-Modal (Runde 0, nicht auf `hard`), der per atomarem Batch-Update zufällig eine von 5 ausgewogenen, ertragsseitig gleichwertigen 40-Parzellen-Startvarianten anlegt (alle Felder bleiben vor Rundenende frei änderbar) und anonym über `quick_game_starter_applied` erfasst wird.
