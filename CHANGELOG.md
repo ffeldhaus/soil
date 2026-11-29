@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unpublished]
+## [3.7.1] - 2026-11-29
 ### Added
 - **Paginierung für Forschungsdaten & Lehrkräfte unter `/admin/super`** (`src/app/admin/super-admin/super-admin.*`, `src/app/admin/super-admin/components/super-admin-{research,users}.*`): Serverseitige Paginierung (20/Seite) und serverseitige Mechanik-Versions-Filterung für Forschungsdaten (behebt die Diskrepanz zwischen Gesamtzahl `55` im Header und dem bisherigen 50er-Limit in der Tabelle) sowie clientseitige Paginierung (15/Seite) für Lehrkräfte & Administratoren.
 
