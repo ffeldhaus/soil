@@ -97,6 +97,13 @@ export class SuperAdminComponent implements OnInit {
   admins: AdminAccountRow[] = [];
   feedback: Feedback[] = [];
   researchGames: Game[] = [];
+  researchPage = 1;
+  researchPageSize = 20;
+  researchTotal = 0;
+  researchTotalPages = 1;
+  researchVersionBreakdown: Record<string, number> = {};
+  selectedResearchVersion: number | null = null;
+  private researchLoadSeq = 0;
   loadedTabs = new Set<LazySuperAdminTab>();
   isLoadingUsers = false;
   isLoadingResearchGames = false;
@@ -190,7 +197,7 @@ export class SuperAdminComponent implements OnInit {
 
   get researchCount(): number {
     const serverCount = (this.stats as { research?: { total?: number } } | null)?.research?.total;
-    return typeof serverCount === 'number' ? serverCount : this.researchGames.length;
+    return typeof serverCount === 'number' ? serverCount : this.researchTotal || this.researchGames.length;
   }
 
   get feedbackCount(): number {
@@ -311,23 +318,53 @@ export class SuperAdminComponent implements OnInit {
     }
   }
 
-  private async loadResearchTab(): Promise<void> {
-    if (this.isLoadingResearchGames) return;
+  private async loadResearchTab(
+    page = this.researchPage,
+    version: number | null = this.selectedResearchVersion,
+    force = false,
+  ): Promise<void> {
+    if (this.isLoadingResearchGames && !force) return;
+    const requestId = ++this.researchLoadSeq;
     this.isLoadingResearchGames = true;
     this.cdr.detectChanges();
     try {
-      const researchRes = await this.gameService.getResearchGames(1, 50);
+      const filters = version !== null ? { mechanicsVersion: version } : undefined;
+      const researchRes = await this.gameService.getResearchGames(page, this.researchPageSize, filters);
+      if (requestId !== this.researchLoadSeq) return;
       this.ngZone.run(() => {
         this.researchGames = researchRes.games;
+        this.researchTotal = researchRes.total ?? researchRes.games.length;
+        this.researchPage = researchRes.pagination?.page ?? page;
+        this.researchTotalPages =
+          researchRes.pagination?.totalPages ?? Math.max(1, Math.ceil(this.researchTotal / this.researchPageSize));
+        if (version === null && researchRes.summary?.versionBreakdown) {
+          this.researchVersionBreakdown = { ...researchRes.summary.versionBreakdown };
+        }
         this.loadedTabs.add('research');
         this.cdr.detectChanges();
       });
     } catch (err) {
+      if (requestId !== this.researchLoadSeq) return;
       this.logError('SuperAdmin: Error loading research tab data', err);
     } finally {
-      this.isLoadingResearchGames = false;
-      this.cdr.detectChanges();
+      if (requestId === this.researchLoadSeq) {
+        this.isLoadingResearchGames = false;
+        this.cdr.detectChanges();
+      }
     }
+  }
+
+  onResearchPageChange(page: number): void {
+    const clamped = Math.max(1, Math.min(page, this.researchTotalPages));
+    if (clamped === this.researchPage && !this.isLoadingResearchGames) return;
+    this.researchPage = clamped;
+    this.loadResearchTab(clamped, this.selectedResearchVersion, true);
+  }
+
+  onResearchVersionChange(version: number | null): void {
+    this.selectedResearchVersion = version;
+    this.researchPage = 1;
+    this.loadResearchTab(1, version, true);
   }
 
   private async loadFeedbackTab(): Promise<void> {

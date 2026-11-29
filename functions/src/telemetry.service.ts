@@ -577,11 +577,13 @@ export async function cleanupExpiredHourlyTelemetry(
   return deletedCount;
 }
 
+export const LOCAL_SESSION_RETENTION_DAYS = 7;
+
 export async function cleanupExpiredLocalSessions(
   db: admin.firestore.Firestore,
   nowDate: Date = new Date(),
 ): Promise<number> {
-  const cutoffTimestamp = Timestamp.fromMillis(nowDate.getTime() - 400 * 86_400_000);
+  const cutoffTimestamp = Timestamp.fromMillis(nowDate.getTime() - LOCAL_SESSION_RETENTION_DAYS * 86_400_000);
   let deletedCount = 0;
 
   while (true) {
@@ -648,7 +650,6 @@ function recordLocalSessionDoc(
   data: Record<string, unknown>,
   updatedMs: number | null,
   createdMs: number | null,
-  within30d: boolean,
   bucketMap: Map<string, ActiveGameRoundBucket>,
   finishedMap: Map<number, number>,
   items: ActiveRoundActivityItem[],
@@ -670,11 +671,8 @@ function recordLocalSessionDoc(
       startedAtMs: createdMs,
       lastActivityMs,
     });
-    if (within30d) {
-      incrementRoundBucket(bucketMap, 'local', currentRound, roundLimit);
-      return 1;
-    }
-    return 0;
+    incrementRoundBucket(bucketMap, 'local', currentRound, roundLimit);
+    return 1;
   }
   if (status === 'finished') {
     items.push({
@@ -686,17 +684,14 @@ function recordLocalSessionDoc(
       startedAtMs: createdMs,
       lastActivityMs,
     });
-    if (within30d) {
-      finishedMap.set(roundLimit, (finishedMap.get(roundLimit) || 0) + 1);
-    }
+    finishedMap.set(roundLimit, (finishedMap.get(roundLimit) || 0) + 1);
   }
   return 0;
 }
 
 function collectLocalSessionBuckets(
   docs: readonly any[],
-  cutoff400dMs: number,
-  cutoff30dMs: number,
+  cutoffRetentionMs: number,
   bucketMap: Map<string, ActiveGameRoundBucket>,
   finishedMap: Map<number, number>,
   items: ActiveRoundActivityItem[],
@@ -707,13 +702,12 @@ function collectLocalSessionBuckets(
   for (const doc of docs) {
     const data = (doc.data?.() || {}) as Record<string, unknown>;
     const updatedMs = toTimestampMillisOrNull(data.updatedAt);
-    if (updatedMs !== null && updatedMs < cutoff400dMs) continue;
+    if (updatedMs !== null && updatedMs < cutoffRetentionMs) continue;
 
     const createdMs = toTimestampMillisOrNull(data.createdAt);
-    const within30d = updatedMs === null || updatedMs >= cutoff30dMs;
 
     hasLocalSessionDocs = true;
-    localActiveSessions += recordLocalSessionDoc(data, updatedMs, createdMs, within30d, bucketMap, finishedMap, items);
+    localActiveSessions += recordLocalSessionDoc(data, updatedMs, createdMs, bucketMap, finishedMap, items);
   }
 
   return { localActiveSessions, hasLocalSessionDocs };
@@ -784,9 +778,8 @@ export async function aggregateActiveRoundDistribution(
   db: admin.firestore.Firestore,
   nowDate: Date = new Date(),
 ): Promise<ActiveRoundDistribution> {
-  const cutoff400dMs = nowDate.getTime() - 400 * 86_400_000;
-  const cutoff30dMs = nowDate.getTime() - 30 * 86_400_000;
-  const cutoffTimestamp = Timestamp.fromMillis(cutoff400dMs);
+  const cutoffRetentionMs = nowDate.getTime() - LOCAL_SESSION_RETENTION_DAYS * 86_400_000;
+  const cutoffTimestamp = Timestamp.fromMillis(cutoffRetentionMs);
 
   const localColl = db.collection('telemetry_local_sessions') as any;
   const localFiltered =
@@ -817,8 +810,7 @@ export async function aggregateActiveRoundDistribution(
 
   const { localActiveSessions, hasLocalSessionDocs } = collectLocalSessionBuckets(
     localSnap?.docs || [],
-    cutoff400dMs,
-    cutoff30dMs,
+    cutoffRetentionMs,
     bucketMap,
     localFinishedMap,
     items,

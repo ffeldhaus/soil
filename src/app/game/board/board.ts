@@ -125,6 +125,8 @@ export class Board implements OnInit, OnDestroy {
   isPlayer = false;
   viewingRound = 0;
   maxRoundNumber = 0;
+  private initializedViewingRoundGameId: string | null = null;
+  private activeTargetUid?: string;
   totalRounds = 20;
   history: Round[] = [];
   isSubmitted = false;
@@ -392,14 +394,19 @@ export class Board implements OnInit, OnDestroy {
     // Logic to determine if board is read-only
     const state = this.gameService.state;
     const isFinished = state?.game?.status === 'finished';
-    this.isReadOnly = isFinished || this.isSubmitted || this.viewingRound < this.maxRoundNumber;
+    this.isReadOnly =
+      this.showReadOnlyBanner ||
+      this.isResearchReplay ||
+      isFinished ||
+      this.isSubmitted ||
+      this.viewingRound < this.maxRoundNumber;
   }
 
   goToRound(round: number) {
     if (round >= 0 && round <= this.maxRoundNumber) {
       this.viewingRound = round;
       this.updateReadOnly();
-      const targetUid = this.route.snapshot?.queryParams?.playerUid;
+      const targetUid = this.route.snapshot?.queryParams?.playerUid ?? this.activeTargetUid;
       this.updateParcelsForViewingRound(targetUid);
     }
   }
@@ -417,26 +424,28 @@ export class Board implements OnInit, OnDestroy {
           this.cdr.detectChanges();
         });
     } else {
-      // Historical round: use parcels from history
-      const histRound = this.history.find((r) => r.number === this.viewingRound);
-      if (histRound) {
-        if (histRound.parcelsSnapshot && histRound.parcelsSnapshot.length > 0) {
-          this.parcels = histRound.parcelsSnapshot;
-          this.checkOrientation();
-          this.cdr.detectChanges();
-        } else {
-          // Parcels missing (lightweight history), fetch them
-          this.gameService.getRoundData(this.gameId, this.viewingRound, targetUid).then((fullRound) => {
-            // Update history with full data to cache it in the component
-            histRound.parcelsSnapshot = fullRound.parcelsSnapshot;
-            // Only update if we are still viewing this round
-            if (this.viewingRound === fullRound.number) {
-              this.parcels = fullRound.parcelsSnapshot;
+      // Historical round: use cached snapshot from history or fetch round data on demand
+      const requestedRound = this.viewingRound;
+      const histRound = this.history.find((r) => r.number === requestedRound);
+      if (histRound?.parcelsSnapshot && histRound.parcelsSnapshot.length > 0) {
+        this.parcels = histRound.parcelsSnapshot;
+        this.checkOrientation();
+        this.cdr.detectChanges();
+      } else if (this.gameId && typeof this.gameService.getRoundData === 'function') {
+        this.gameService
+          .getRoundData(this.gameId, requestedRound, targetUid)
+          .then((fullRound) => {
+            const snapshot = fullRound?.parcelsSnapshot || [];
+            if (histRound && snapshot.length > 0) {
+              histRound.parcelsSnapshot = snapshot;
+            }
+            if (this.viewingRound === requestedRound) {
+              this.parcels = snapshot;
               this.checkOrientation();
               this.cdr.detectChanges();
             }
-          });
-        }
+          })
+          .catch(() => {});
       }
     }
   }
@@ -613,6 +622,28 @@ export class Board implements OnInit, OnDestroy {
     return localStorage.getItem(`soil_welcome_seen_${this.gameId}`) !== 'true';
   }
 
+  private syncViewingRound(game: Game): void {
+    const previousMaxRound = this.maxRoundNumber;
+    this.maxRoundNumber = game.currentRoundNumber;
+    this.totalRounds = game.settings?.length || GAME_CONSTANTS.DEFAULT_ROUNDS;
+
+    if ((game as Game & { isResearchData?: boolean }).isResearchData) {
+      this.isResearchReplay = true;
+    }
+
+    const currentGameKey = game.id || this.gameId || '__default__';
+    const isInitialLoad = this.initializedViewingRoundGameId !== currentGameKey;
+    const wasAtMax = this.viewingRound === previousMaxRound || this.maxRoundNumber === 0;
+    const roundAdvanced = this.maxRoundNumber > previousMaxRound;
+
+    if (isInitialLoad) {
+      this.viewingRound = this.maxRoundNumber;
+      this.initializedViewingRoundGameId = currentGameKey;
+    } else if ((wasAtMax && roundAdvanced) || this.viewingRound > this.maxRoundNumber) {
+      this.viewingRound = this.maxRoundNumber;
+    }
+  }
+
   private applyGameStateUpdate(
     state: NonNullable<typeof this.gameService.state>,
     viewOnly: boolean,
@@ -621,18 +652,13 @@ export class Board implements OnInit, OnDestroy {
     const game = state.game;
     if (!game) return;
 
-    this.maxRoundNumber = game.currentRoundNumber;
-    this.totalRounds = game.settings?.length || GAME_CONSTANTS.DEFAULT_ROUNDS;
-    const wasAtMax = this.viewingRound === this.maxRoundNumber - 1 || this.maxRoundNumber === 0;
+    this.activeTargetUid = targetUid || undefined;
+    this.syncViewingRound(game);
 
     this.playerLabel = game.settings?.playerLabel || 'Player';
     this.playerNumber = state.playerState?.playerNumber ? String(state.playerState.playerNumber) : null;
     this.history = state.playerState?.history || [];
     this.syncCollectedStickers(state.playerState?.unlockedStickers);
-
-    if (wasAtMax || this.viewingRound === 0) {
-      this.viewingRound = this.maxRoundNumber;
-    }
     this.isSubmitted = state.playerState?.submittedRound === this.maxRoundNumber;
 
     if (viewOnly) {

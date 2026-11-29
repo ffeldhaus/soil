@@ -21,7 +21,7 @@
         <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
           <span class="text-gray-300 font-medium">Einzelspieler gegen KI (≥ 1 Runde)</span>
           <span class="font-mono tabular-nums text-gray-400">
-            <span class="text-emerald-400" title="30-Tage-Fenster: R1 − beendet − gelöscht">{{ stats?.games?.localActive || 0 }} aktiv (30T)</span> ·
+            <span class="text-emerald-400" title="Lokale Sitzungen der letzten 7 Tage (bei Fortsetzung erneut aktiv)">{{ stats?.games?.localActive || 0 }} aktiv (7T)</span> ·
             <span class="text-gray-200">{{ stats?.games?.localFinishedTotal || 0 }} beendet</span> ·
             <span class="text-gray-300">{{ stats?.games?.localPlayedTotal || 0 }} gespielt ≥ 1 Rd.</span>
           </span>
@@ -73,8 +73,8 @@
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-800 text-sm">
-          @for (admin of admins; track admin.uid) {
-            <tr class="hover:bg-gray-950 transition-colors">
+          @for (admin of paginatedAdmins; track admin.uid) {
+            <tr data-testid="superadmin-user-row" class="hover:bg-gray-950 transition-colors">
               <td class="p-4">
                 <div class="font-semibold text-white">{{ admin.email }}</div>
                 @if (admin.displayName) {
@@ -179,6 +179,36 @@
         </tbody>
       </table>
     </div>
+
+    @if (admins.length > 0) {
+      <div
+        data-testid="superadmin-users-pagination"
+        class="px-5 py-3 sm:px-6 border-t border-gray-800 bg-gray-950 flex flex-wrap items-center justify-between gap-3"
+      >
+        <span class="font-mono tabular-nums text-xs text-gray-400">
+          Zeige {{ adminsRangeStart }}–{{ adminsRangeEnd }} von {{ admins.length }}
+        </span>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            data-testid="superadmin-users-prev-btn"
+            (click)="setAdminsPage(effectiveAdminsPage - 1)"
+            [disabled]="effectiveAdminsPage <= 1"
+            class="px-2.5 py-1 bg-gray-900 hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed border border-gray-700 rounded text-xs font-medium text-gray-200 transition-colors cursor-pointer"
+          >Zurück</button>
+          <span class="font-mono tabular-nums text-xs text-gray-300 px-1.5">
+            Seite {{ effectiveAdminsPage }} / {{ adminsTotalPages }}
+          </span>
+          <button
+            type="button"
+            data-testid="superadmin-users-next-btn"
+            (click)="setAdminsPage(effectiveAdminsPage + 1)"
+            [disabled]="effectiveAdminsPage >= adminsTotalPages"
+            class="px-2.5 py-1 bg-gray-900 hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed border border-gray-700 rounded text-xs font-medium text-gray-200 transition-colors cursor-pointer"
+          >Weiter</button>
+        </div>
+      </div>
+    }
   </section>
 
   <!-- Selected Admin Games Drilldown -->

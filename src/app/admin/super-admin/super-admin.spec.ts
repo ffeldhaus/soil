@@ -219,11 +219,11 @@ describe('SuperAdminComponent', () => {
     await lazyFixture.whenStable();
     expect(gameServiceMock.getAllAdmins).toHaveBeenCalledTimes(1);
 
-    // Switching to 'research' lazily calls getResearchGames(1, 50)
+    // Switching to 'research' lazily calls getResearchGames(1, 20, undefined)
     lazyComp.selectTab('research');
     await lazyFixture.whenStable();
     lazyFixture.detectChanges();
-    expect(gameServiceMock.getResearchGames).toHaveBeenCalledWith(1, 50);
+    expect(gameServiceMock.getResearchGames).toHaveBeenCalledWith(1, 20, undefined);
 
     // Keyboard navigation to 'feedback' lazily calls getAllFeedback()
     lazyComp.onTabKeydown(new KeyboardEvent('keydown', { key: 'ArrowRight' }), 2);
@@ -700,7 +700,7 @@ describe('SuperAdminComponent', () => {
     expect(usersGamesCard).toBeTruthy();
     expect(usersGamesCard.textContent).toContain('25');
     expect(usersGamesCard.textContent).toContain('18 aktiv');
-    expect(usersGamesCard.textContent).toContain('7 aktiv (30T)');
+    expect(usersGamesCard.textContent).toContain('7 aktiv (7T)');
 
     localComp.selectTab('analytics');
     localFixture.detectChanges();
@@ -1143,5 +1143,162 @@ describe('SuperAdminComponent', () => {
     closeBtn.click();
     researchFixture.detectChanges();
     expect(researchFixture.nativeElement.querySelector('[data-testid="superadmin-mechanics-modal"]')).toBeNull();
+  });
+
+  it('paginates research games server-side, displays full totalCount (55), and preserves full versionBreakdown when filtering by version', async () => {
+    const makeResearchGame = (idx: number, version = 3) => ({
+      id: `research_game_${idx}`,
+      name: `Forschungsspiel ${idx}`,
+      hostUid: `host-${idx}`,
+      status: 'finished',
+      mechanicsVersion: version,
+      currentRoundNumber: 10,
+      settings: { length: 10, difficulty: 'normal', playerLabel: 'Team' },
+      config: {} as any,
+      players: {},
+      createdAt: '2026-11-15T10:00:00.000Z' as any,
+      updatedAt: '2026-11-15T11:00:00.000Z' as any,
+      sourceType: 'cloud',
+    });
+
+    const page1Games = Array.from({ length: 20 }, (_, i) => makeResearchGame(i + 1, 3));
+    const page2Games = Array.from({ length: 20 }, (_, i) => makeResearchGame(i + 21, 3));
+    const v2Games = [makeResearchGame(55, 2)];
+
+    gameServiceMock.getSystemStats.mockResolvedValue({
+      ...SAMPLE_STATS_WITH_SERIES,
+      research: { total: 55 },
+    } as any);
+    gameServiceMock.getResearchGames.mockImplementation(
+      async (page: number, pageSize: number, filters?: { mechanicsVersion?: number }) => {
+        if (filters?.mechanicsVersion === 2) {
+          return {
+            games: v2Games,
+            total: 1,
+            pagination: { page: 1, pageSize, total: 1, totalPages: 1 },
+            summary: { versionBreakdown: { v2: 1 } } as any,
+          };
+        }
+        return {
+          games: page === 2 ? page2Games : page1Games,
+          total: 55,
+          pagination: { page, pageSize, total: 55, totalPages: 3 },
+          summary: { versionBreakdown: { v3: 54, v2: 1 } } as any,
+        };
+      },
+    );
+
+    const pagFixture = TestBed.createComponent(SuperAdminComponent);
+    const pagComp = pagFixture.componentInstance;
+    pagFixture.detectChanges();
+    await pagFixture.whenStable();
+    pagFixture.detectChanges();
+
+    pagComp.selectTab('research');
+    await pagFixture.whenStable();
+    pagFixture.detectChanges();
+
+    expect(gameServiceMock.getResearchGames).toHaveBeenCalledWith(1, 20, undefined);
+
+    const countEl = pagFixture.nativeElement.querySelector('[data-testid="superadmin-research-count"]') as HTMLElement;
+    expect(countEl.textContent?.trim()).toBe('55 Datensätze');
+    expect(pagFixture.nativeElement.querySelectorAll('[data-testid="superadmin-research-row"]').length).toBe(20);
+
+    const paginationEl = pagFixture.nativeElement.querySelector(
+      '[data-testid="superadmin-research-pagination"]',
+    ) as HTMLElement;
+    expect(paginationEl.textContent).toContain('Zeige 1–20 von 55');
+    expect(paginationEl.textContent).toContain('Seite 1 / 3');
+
+    const prevBtn = pagFixture.nativeElement.querySelector(
+      '[data-testid="superadmin-research-prev-btn"]',
+    ) as HTMLButtonElement;
+    const nextBtn = pagFixture.nativeElement.querySelector(
+      '[data-testid="superadmin-research-next-btn"]',
+    ) as HTMLButtonElement;
+    expect(prevBtn.disabled).toBe(true);
+    expect(nextBtn.disabled).toBe(false);
+
+    // Navigate to page 2
+    nextBtn.click();
+    await pagFixture.whenStable();
+    pagFixture.detectChanges();
+
+    expect(gameServiceMock.getResearchGames).toHaveBeenCalledWith(2, 20, undefined);
+    expect(paginationEl.textContent).toContain('Zeige 21–40 von 55');
+    expect(paginationEl.textContent).toContain('Seite 2 / 3');
+    expect(
+      (pagFixture.nativeElement.querySelector('[data-testid="superadmin-research-row"]') as HTMLElement).textContent,
+    ).toContain('Forschungsspiel 21');
+
+    // Filter by version 2 -> resets to page 1, sends server-side filter, retains full versionBreakdown options
+    const filterSelect = pagFixture.nativeElement.querySelector(
+      '[data-testid="superadmin-research-version-filter"]',
+    ) as HTMLSelectElement;
+    filterSelect.value = '2';
+    filterSelect.dispatchEvent(new Event('change'));
+    await pagFixture.whenStable();
+    pagFixture.detectChanges();
+
+    expect(gameServiceMock.getResearchGames).toHaveBeenCalledWith(1, 20, { mechanicsVersion: 2 });
+    expect(pagComp.researchPage).toBe(1);
+    expect(pagFixture.nativeElement.querySelectorAll('[data-testid="superadmin-research-row"]').length).toBe(1);
+    expect(countEl.textContent?.trim()).toBe('1 / 55 Datensätze');
+    expect(paginationEl.textContent).toContain('Zeige 1–1 von 1');
+    expect(paginationEl.textContent).toContain('Seite 1 / 1');
+
+    const optionTexts = Array.from(filterSelect.options).map((o) => o.textContent?.trim());
+    expect(optionTexts).toEqual(['Alle Versionen', 'v3 (54)', 'v2 (1)']);
+  });
+
+  it('paginates the teachers table client-side with 15 rows on page 1 and 7 rows on page 2 for 22 admins', async () => {
+    const admins22 = Array.from({ length: 22 }, (_, i) => ({
+      uid: `admin-${i + 1}`,
+      email: `teacher${i + 1}@schule.de`,
+      role: 'admin' as const,
+      status: 'active' as const,
+      gameCount: i,
+      quota: 10,
+      createdAt: new Date(Date.UTC(2026, 0, i + 1)).toISOString(),
+    }));
+    gameServiceMock.getAllAdmins.mockResolvedValue(admins22);
+
+    await component.loadData();
+    component.selectTab('users');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const paginationEl = fixture.nativeElement.querySelector(
+      '[data-testid="superadmin-users-pagination"]',
+    ) as HTMLElement;
+    expect(paginationEl).toBeTruthy();
+    expect(fixture.nativeElement.querySelectorAll('[data-testid="superadmin-user-row"]').length).toBe(15);
+    expect(paginationEl.textContent).toContain('Zeige 1–15 von 22');
+    expect(paginationEl.textContent).toContain('Seite 1 / 2');
+
+    const prevBtn = fixture.nativeElement.querySelector(
+      '[data-testid="superadmin-users-prev-btn"]',
+    ) as HTMLButtonElement;
+    const nextBtn = fixture.nativeElement.querySelector(
+      '[data-testid="superadmin-users-next-btn"]',
+    ) as HTMLButtonElement;
+    expect(prevBtn.disabled).toBe(true);
+    expect(nextBtn.disabled).toBe(false);
+
+    // Go to page 2 -> 7 remaining rows
+    nextBtn.click();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelectorAll('[data-testid="superadmin-user-row"]').length).toBe(7);
+    expect(paginationEl.textContent).toContain('Zeige 16–22 von 22');
+    expect(paginationEl.textContent).toContain('Seite 2 / 2');
+    expect(prevBtn.disabled).toBe(false);
+    expect(nextBtn.disabled).toBe(true);
+
+    // Return to page 1
+    prevBtn.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('[data-testid="superadmin-user-row"]').length).toBe(15);
+    expect(paginationEl.textContent).toContain('Zeige 1–15 von 22');
   });
 });

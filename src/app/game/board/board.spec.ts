@@ -2,7 +2,7 @@ import { ChangeDetectorRef } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideClientHydration, withIncrementalHydration } from '@angular/platform-browser';
 import { ActivatedRoute, provideRouter, Router } from '@angular/router';
-import { of } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { vi } from 'vitest';
 
 import { AuthService } from '../../auth/auth.service';
@@ -942,5 +942,160 @@ describe('Board', () => {
     expect(trackSpy).toHaveBeenCalledWith('quick_game_starter_applied');
     expect(component.feedbackSuccessToast).toContain('Beispiel-Start');
     expect(component.feedbackSuccessToast).toContain('du kannst jedes Feld noch frei ändern');
+  });
+
+  it('should hide read-only banner and back-to-research button above the board in research replay, while keeping admin preview banner in flow', () => {
+    component.isResearchReplay = true;
+    component.showReadOnlyBanner = true;
+    component.isReadOnly = true;
+    fixture.changeDetectorRef.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[data-testid="read-only-banner"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="back-to-research-btn"]')).toBeNull();
+
+    // Admin preview (not research replay) renders compact in-flow banner without absolute positioning
+    component.isResearchReplay = false;
+    fixture.changeDetectorRef.detectChanges();
+
+    const adminBanner = fixture.nativeElement.querySelector('[data-testid="read-only-banner"]') as HTMLElement | null;
+    expect(adminBanner).toBeTruthy();
+    expect(adminBanner?.textContent).toContain('Nur Lesezugriff (Admin-Vorschau)');
+    expect(adminBanner?.parentElement?.className).not.toContain('absolute');
+  });
+
+  it('should navigate smoothly down to round 0 in research replay, fetch missing snapshots, and not snap back on state re-emit', async () => {
+    const authService = TestBed.inject(AuthService) as any;
+    const gameService = TestBed.inject(GameService) as any;
+    const route = TestBed.inject(ActivatedRoute) as any;
+
+    const createRoundState = (roundNumber: number) => ({
+      game: {
+        id: 'cloud-research-42',
+        name: 'Research Game',
+        currentRoundNumber: roundNumber,
+        status: 'finished',
+        isResearchData: true,
+        settings: { length: 10 },
+        roundDeadlines: {},
+      },
+      playerState: {
+        uid: 'player-cloud-research-42-1',
+        isAi: false,
+        submittedRound: roundNumber,
+        // Intentionally omit round 0 and leave round 1..10 snapshots empty to test on-demand fetching
+        history: Array.from({ length: roundNumber }, (_, idx) => ({
+          number: idx + 1,
+          decision: { parcels: {} },
+          parcelsSnapshot: [],
+        })),
+      },
+    });
+
+    const stateSubject = new BehaviorSubject<any>(createRoundState(10));
+    gameService.state$ = stateSubject.asObservable();
+    gameService.loadGame = vi.fn().mockResolvedValue(stateSubject.value);
+    const getRoundDataSpy = vi.fn().mockImplementation((_gameId: string, roundNum: number) =>
+      Promise.resolve({
+        number: roundNum,
+        parcelsSnapshot: Array.from({ length: 40 }, (_, i) => ({
+          index: i,
+          crop: roundNum === 0 ? 'Fallow' : 'Wheat',
+          soil: 80 + roundNum,
+          nutrition: 70 + roundNum,
+          yield: roundNum * 10,
+        })),
+      }),
+    );
+    gameService.getRoundData = getRoundDataSpy;
+
+    authService.user$ = of({
+      uid: 'viewer-1',
+      displayName: 'Research Viewer',
+      getIdTokenResult: () => Promise.resolve({ claims: { role: 'admin' } }),
+    });
+    component.user$ = authService.user$;
+    route.queryParams = of({
+      gameId: 'cloud-research-42',
+      playerUid: 'player-cloud-research-42-1',
+      viewOnly: 'true',
+    });
+
+    component.ngOnInit();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fixture.changeDetectorRef.detectChanges();
+
+    expect(component.isResearchReplay).toBe(true);
+    expect(component.maxRoundNumber).toBe(10);
+    expect(component.viewingRound).toBe(10);
+    expect(fixture.nativeElement.querySelector('[data-testid="read-only-banner"]')).toBeNull();
+
+    // Click previous button to step from 10 -> 9
+    const prevBtn = fixture.nativeElement.querySelector('[data-testid="round-prev-btn"]') as HTMLButtonElement;
+    const nextBtn = fixture.nativeElement.querySelector('[data-testid="round-next-btn"]') as HTMLButtonElement;
+    expect(prevBtn).toBeTruthy();
+    expect(nextBtn).toBeTruthy();
+    expect(prevBtn.getAttribute('aria-label')).toBe('Vorherige Runde');
+    expect(nextBtn.getAttribute('aria-label')).toBe('Nächste Runde');
+
+    prevBtn.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(component.viewingRound).toBe(9);
+    expect(getRoundDataSpy).toHaveBeenCalledWith('cloud-research-42', 9, 'player-cloud-research-42-1');
+    expect(component.parcels[0].crop).toBe('Wheat');
+    expect(component.parcels[0].soil).toBe(89);
+
+    // State re-emitting at maxRoundNumber = 10 must NOT snap viewingRound back from 9 to 10
+    stateSubject.next(createRoundState(10));
+    expect(component.viewingRound).toBe(9);
+
+    // Navigate all the way down to round 0 (Ausgangslage), even though round 0 is absent from history
+    component.goToRound(0);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(component.viewingRound).toBe(0);
+    expect(getRoundDataSpy).toHaveBeenCalledWith('cloud-research-42', 0, 'player-cloud-research-42-1');
+    expect(component.parcels[0].crop).toBe('Fallow');
+    expect(component.parcels[0].soil).toBe(80);
+
+    // State re-emitting at maxRoundNumber = 10 must NOT snap viewingRound back from 0 to 10
+    stateSubject.next(createRoundState(10));
+    expect(component.viewingRound).toBe(0);
+  });
+
+  it('should still auto-advance viewingRound in live multiplayer games when viewing max round and a new round arrives', async () => {
+    const gameService = TestBed.inject(GameService) as any;
+    const route = TestBed.inject(ActivatedRoute) as any;
+
+    const createLiveState = (roundNumber: number) => ({
+      game: {
+        id: 'live-game-1',
+        name: 'Live Game',
+        currentRoundNumber: roundNumber,
+        status: 'in_progress',
+        settings: { length: 10 },
+        roundDeadlines: {},
+      },
+      playerState: {
+        uid: 'test-user',
+        isAi: false,
+        submittedRound: -1,
+        history: [],
+      },
+    });
+
+    const stateSubject = new BehaviorSubject<any>(createLiveState(2));
+    gameService.state$ = stateSubject.asObservable();
+    gameService.loadGame = vi.fn().mockResolvedValue(stateSubject.value);
+    route.queryParams = of({ gameId: 'live-game-1' });
+
+    component.ngOnInit();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(component.viewingRound).toBe(2);
+    expect(component.maxRoundNumber).toBe(2);
+
+    // Server advances to round 3 while player is at max round -> should auto-advance
+    stateSubject.next(createLiveState(3));
+    expect(component.maxRoundNumber).toBe(3);
+    expect(component.viewingRound).toBe(3);
   });
 });

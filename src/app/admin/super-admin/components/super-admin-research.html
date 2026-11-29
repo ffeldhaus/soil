@@ -20,10 +20,10 @@
         }
       </select>
       <span data-testid="superadmin-research-count" class="text-xs font-mono tabular-nums text-gray-400">
-        @if (selectedMechanicsVersion !== null) {
-          {{ filteredResearchGames.length }} / {{ researchGames.length }} Datensätze
+        @if (selectedMechanicsVersion !== null && unfilteredTotalCount > 0) {
+          {{ displayTotalCount }} / {{ unfilteredTotalCount }} Datensätze
         } @else {
-          {{ researchGames.length }} Datensätze
+          {{ displayTotalCount }} Datensätze
         }
       </span>
     </div>
@@ -46,7 +46,7 @@
           <th scope="col" class="px-4 py-3 font-medium border-b border-gray-800 text-right">Aktionen</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-gray-800 text-sm">
+      <tbody class="divide-y divide-gray-800 text-sm transition-opacity" [class.opacity-50]="isLoading">
         @for (game of filteredResearchGames; track game.id) {
           <tr
             data-testid="superadmin-research-row"
@@ -69,13 +69,9 @@
               <div class="font-semibold text-white flex flex-wrap items-center gap-2">
                 <span>{{ game.name }}</span>
                 @if (isCloudResearchGame(game)) {
-                  <span class="px-1.5 py-0.5 bg-sky-950 text-sky-300 text-[10px] font-mono rounded border border-sky-800 uppercase">
-                    Cloud
-                  </span>
+                  <span class="px-1.5 py-0.5 bg-sky-950 text-sky-300 text-[10px] font-mono rounded border border-sky-800 uppercase">Cloud</span>
                 } @else {
-                  <span class="px-1.5 py-0.5 bg-emerald-950 text-emerald-300 text-[10px] font-mono rounded border border-emerald-800 uppercase">
-                    Lokal
-                  </span>
+                  <span class="px-1.5 py-0.5 bg-emerald-950 text-emerald-300 text-[10px] font-mono rounded border border-emerald-800 uppercase">Lokal</span>
                 }
               </div>
               <div class="text-xs text-gray-500 font-mono tabular-nums mt-0.5">{{ game.id }}</div>
@@ -94,12 +90,8 @@
                 v{{ getMechanicsVersion(game) }}
               </button>
             </td>
-            <td class="p-4 font-mono tabular-nums text-gray-200 whitespace-nowrap">
-              {{ game.currentRoundNumber }} / {{ game.settings.length || game.currentRoundNumber }}
-            </td>
-            <td class="p-4 font-mono tabular-nums text-gray-300 whitespace-nowrap">
-              {{ getPlayers(game).length }} {{ getPlayers(game).length === 1 ? 'Team' : 'Teams' }}
-            </td>
+            <td class="p-4 font-mono tabular-nums text-gray-200 whitespace-nowrap">{{ game.currentRoundNumber }} / {{ game.settings.length || game.currentRoundNumber }}</td>
+            <td class="p-4 font-mono tabular-nums text-gray-300 whitespace-nowrap">{{ getPlayers(game).length }} {{ getPlayers(game).length === 1 ? 'Team' : 'Teams' }}</td>
             <td class="p-4 text-right whitespace-nowrap">
               <button
                 type="button"
@@ -132,9 +124,7 @@
                   <div class="grid grid-cols-2 gap-4 min-w-[12rem]">
                     <div>
                       <div class="text-[10px] text-gray-500 uppercase font-semibold mb-1">Kapital</div>
-                      <div class="text-emerald-400 font-mono tabular-nums text-xs">
-                        {{ player.capital | number: '1.0-0' }} €
-                      </div>
+                      <div class="text-emerald-400 font-mono tabular-nums text-xs">{{ player.capital | number: '1.0-0' }} €</div>
                     </div>
                     <div>
                       <div class="text-[10px] text-gray-500 uppercase font-semibold mb-1">Boden</div>
@@ -164,7 +154,7 @@
         @if (filteredResearchGames.length === 0) {
           <tr>
             <td colspan="6" class="p-8 text-center text-gray-500">
-              @if (selectedMechanicsVersion !== null && researchGames.length > 0) {
+              @if (selectedMechanicsVersion !== null) {
                 Keine Forschungsdaten für Version v{{ selectedMechanicsVersion }} gefunden.
               } @else {
                 Keine Forschungsdaten gefunden.
@@ -175,6 +165,36 @@
       </tbody>
     </table>
   </div>
+
+  @if (displayTotalCount > 0) {
+    <div
+      data-testid="superadmin-research-pagination"
+      class="px-5 py-3 sm:px-6 border-t border-gray-800 bg-gray-950 flex flex-wrap items-center justify-between gap-3"
+    >
+      <span class="font-mono tabular-nums text-xs text-gray-400">
+        Zeige {{ rangeStart }}–{{ rangeEnd }} von {{ displayTotalCount }}
+      </span>
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          data-testid="superadmin-research-prev-btn"
+          (click)="goToPage(effectiveCurrentPage - 1)"
+          [disabled]="isLoading || effectiveCurrentPage <= 1"
+          class="px-2.5 py-1 bg-gray-900 hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed border border-gray-700 rounded text-xs font-medium text-gray-200 transition-colors cursor-pointer"
+        >Zurück</button>
+        <span class="font-mono tabular-nums text-xs text-gray-300 px-1.5">
+          Seite {{ effectiveCurrentPage }} / {{ effectiveTotalPages }}
+        </span>
+        <button
+          type="button"
+          data-testid="superadmin-research-next-btn"
+          (click)="goToPage(effectiveCurrentPage + 1)"
+          [disabled]="isLoading || effectiveCurrentPage >= effectiveTotalPages"
+          class="px-2.5 py-1 bg-gray-900 hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed border border-gray-700 rounded text-xs font-medium text-gray-200 transition-colors cursor-pointer"
+        >Weiter</button>
+      </div>
+    </div>
+  }
 </section>
 
 @if (modalVersion !== null) {
@@ -377,21 +397,15 @@
                 <div class="grid grid-cols-3 gap-3 text-xs">
                   <div class="bg-gray-950 border border-gray-800 rounded-lg px-3 py-2">
                     <div class="text-gray-400">Hinzugefügt</div>
-                    <div class="font-mono tabular-nums text-sm font-bold text-emerald-400 mt-0.5">
-                      {{ diff.summary.added }}
-                    </div>
+                    <div class="font-mono tabular-nums text-sm font-bold text-emerald-400 mt-0.5">{{ diff.summary.added }}</div>
                   </div>
                   <div class="bg-gray-950 border border-gray-800 rounded-lg px-3 py-2">
                     <div class="text-gray-400">Entfernt</div>
-                    <div class="font-mono tabular-nums text-sm font-bold text-rose-400 mt-0.5">
-                      {{ diff.summary.removed }}
-                    </div>
+                    <div class="font-mono tabular-nums text-sm font-bold text-rose-400 mt-0.5">{{ diff.summary.removed }}</div>
                   </div>
                   <div class="bg-gray-950 border border-gray-800 rounded-lg px-3 py-2">
                     <div class="text-gray-400">Geändert</div>
-                    <div class="font-mono tabular-nums text-sm font-bold text-amber-300 mt-0.5">
-                      {{ diff.summary.changed }}
-                    </div>
+                    <div class="font-mono tabular-nums text-sm font-bold text-amber-300 mt-0.5">{{ diff.summary.changed }}</div>
                   </div>
                 </div>
 
@@ -409,19 +423,11 @@
                     <tbody class="divide-y divide-gray-800">
                       @for (item of diff.changes; track item.path) {
                         <tr class="hover:bg-gray-900/60">
-                          <td class="px-3 py-2 text-gray-300 whitespace-nowrap">
-                            {{ getDiffDomainLabel(item.domain) }}
-                          </td>
+                          <td class="px-3 py-2 text-gray-300 whitespace-nowrap">{{ getDiffDomainLabel(item.domain) }}</td>
                           <td class="px-3 py-2 font-mono text-emerald-300 break-all">{{ item.path }}</td>
-                          <td class="px-3 py-2 font-mono tabular-nums text-gray-400 break-all">
-                            {{ formatSpecValue(item.before) }}
-                          </td>
-                          <td class="px-3 py-2 font-mono tabular-nums text-gray-100 break-all">
-                            {{ formatSpecValue(item.after) }}
-                          </td>
-                          <td class="px-3 py-2 font-mono tabular-nums text-amber-300 text-right whitespace-nowrap">
-                            {{ formatDiffDelta(item) }}
-                          </td>
+                          <td class="px-3 py-2 font-mono tabular-nums text-gray-400 break-all">{{ formatSpecValue(item.before) }}</td>
+                          <td class="px-3 py-2 font-mono tabular-nums text-gray-100 break-all">{{ formatSpecValue(item.after) }}</td>
+                          <td class="px-3 py-2 font-mono tabular-nums text-amber-300 text-right whitespace-nowrap">{{ formatDiffDelta(item) }}</td>
                         </tr>
                       }
                     </tbody>

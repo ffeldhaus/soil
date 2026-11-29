@@ -31,6 +31,36 @@ export class SuperAdminUsersComponent {
   @Output() viewAsPlayer = new EventEmitter<{ gameId: string; playerUid: string }>();
   @Output() analyzeSystem = new EventEmitter<void>();
 
+  adminsPage = 1;
+  readonly adminsPageSize = 15;
+
+  get adminsTotalPages(): number {
+    return Math.max(1, Math.ceil(this.admins.length / this.adminsPageSize));
+  }
+
+  get effectiveAdminsPage(): number {
+    return Math.max(1, Math.min(this.adminsPage, this.adminsTotalPages));
+  }
+
+  get paginatedAdmins(): AdminAccountRow[] {
+    const start = (this.effectiveAdminsPage - 1) * this.adminsPageSize;
+    return this.admins.slice(start, start + this.adminsPageSize);
+  }
+
+  get adminsRangeStart(): number {
+    if (this.admins.length === 0) return 0;
+    return (this.effectiveAdminsPage - 1) * this.adminsPageSize + 1;
+  }
+
+  get adminsRangeEnd(): number {
+    if (this.admins.length === 0) return 0;
+    return Math.min(this.admins.length, this.effectiveAdminsPage * this.adminsPageSize);
+  }
+
+  setAdminsPage(page: number): void {
+    this.adminsPage = Math.max(1, Math.min(page, this.adminsTotalPages));
+  }
+
   getPlayers(game: Game): PlayerState[] {
     return Object.values(game.players || {}).filter((p) => !p.isAi);
   }

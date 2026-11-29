@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unpublished]
+### Added
+- **Paginierung für Forschungsdaten & Lehrkräfte unter `/admin/super`** (`src/app/admin/super-admin/super-admin.*`, `src/app/admin/super-admin/components/super-admin-{research,users}.*`): Serverseitige Paginierung (20/Seite) und serverseitige Mechanik-Versions-Filterung für Forschungsdaten (behebt die Diskrepanz zwischen Gesamtzahl `55` im Header und dem bisherigen 50er-Limit in der Tabelle) sowie clientseitige Paginierung (15/Seite) für Lehrkräfte & Administratoren.
+
+### Changed
+- **7-Tage-Löschfrist für lokale Spiel-Telemetrie (`telemetry_local_sessions`)** (`functions/src/telemetry.service.ts`, `functions/src/telemetry.service.test.ts`, `src/app/privacy/privacy.html`, `src/app/admin/super-admin/*`): Anonyme lokale Spielstand-Telemetrie wird nun nach `7` Tagen ohne neue Aktivität automatisch gelöscht (die Spiele selbst bleiben unangetastet); wird ein Spiel später fortgesetzt und sendet neue Telemetriedaten, erscheint es automatisch wieder in der Auswertung.
+
+### Fixed
+- **Rundennavigation im Forschungsdaten-Wiedergabemodus freigelegt & stabilisiert** (`src/app/game/board/board.*`): Überlagernde Box *„Nur Lesezugriff (Forschungsdaten)“* und doppelten *„Zurück zu Forschungsdaten“*-Button über dem Spielfeld entfernt (der `← Zurück zu Forschungsdaten`-Button im Header bleibt erhalten), Admin-Vorschau-Hinweis überlappungsfrei in den regulären Layout-Fluss verschoben und das Blättern durch alle Runden bis Runde `0` (`Ausgangslage`) inkl. On-Demand-Laden fehlender Runden-Snapshots und Schutz gegen Zurückspringen abgesichert.
+
 ## [3.7.0] - 2026-11-29
 ### Added
 - **Spielmechanik-Versionsanzeige, Filter & Spezifikations-/Vergleichs-Modal unter `/admin/super`** (`src/app/admin/super-admin/components/super-admin-research.*`, `src/app/admin/super-admin/super-admin.spec.ts`): Im Forschungsdaten-Tab wird nun für jedes abgeschlossene Spiel die Spielmechanik-Version (`v3` / `v2`) angezeigt und lässt sich per Dropdown filtern; ein Klick auf die Version öffnet die rein deklarative Spielmechanik-Beschreibung (inkl. JSON-Export) samt direktem Versionsvergleich zu anderen Mechanik-Versionen.

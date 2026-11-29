@@ -57,7 +57,7 @@
         <div class="mt-3 pt-3 border-t border-gray-800 grid grid-cols-2 sm:grid-cols-5 gap-2">
           <div
             data-testid="superadmin-kpi-active-games"
-            title="Cloud-Mehrspieler + Einzelspieler gegen KI (30-Tage-Fenster: R1 − beendet − gelöscht)"
+            title="Cloud-Mehrspieler + Einzelspieler gegen KI (7-Tage-Telemetriefenster)"
             class="bg-gray-950 rounded-lg px-3 py-1.5 border border-gray-800 min-w-0"
           >
             <div class="text-[10px] sm:text-[11px] uppercase tracking-normal sm:tracking-wider text-gray-400 font-medium truncate">
@@ -272,7 +272,16 @@
                 <app-super-admin-research
                   class="block"
                   [researchGames]="researchGames"
+                  [totalCount]="researchTotal"
+                  [currentPage]="researchPage"
+                  [pageSize]="researchPageSize"
+                  [totalPages]="researchTotalPages"
+                  [versionBreakdown]="researchVersionBreakdown"
+                  [selectedMechanicsVersion]="selectedResearchVersion"
+                  [isLoading]="isLoadingResearchGames"
                   [expandedGames]="expandedGames"
+                  (pageChange)="onResearchPageChange($event)"
+                  (versionFilterChange)="onResearchVersionChange($event)"
                   (toggleGameExpansion)="toggleGameExpansion($event)"
                   (viewAsPlayer)="viewAsPlayer($event.gameId, $event.playerUid)"
                 ></app-super-admin-research>

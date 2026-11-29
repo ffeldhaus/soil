@@ -61,14 +61,22 @@ const DIFF_DOMAIN_LABELS: Record<MechanicsDiffDomain, string> = {
 export class SuperAdminResearchComponent {
   @Input() researchGames: Game[] = [];
   @Input() expandedGames = new Set<string>();
+  @Input() totalCount: number | null = null;
+  @Input() currentPage = 1;
+  @Input() pageSize = 20;
+  @Input() totalPages = 1;
+  @Input() versionBreakdown: Record<string, number> | null = null;
+  @Input() selectedMechanicsVersion: number | null = null;
+  @Input() isLoading = false;
 
   @Output() toggleGameExpansion = new EventEmitter<string>();
   @Output() viewAsPlayer = new EventEmitter<{ gameId: string; playerUid: string }>();
+  @Output() pageChange = new EventEmitter<number>();
+  @Output() versionFilterChange = new EventEmitter<number | null>();
 
   readonly currentMechanicsVersion = CURRENT_MECHANICS_VERSION;
   readonly mechanicsRegistry = listMechanicsVersions();
 
-  selectedMechanicsVersion: number | null = null;
   modalVersion: number | null = null;
   compareWithVersion: number | null = null;
 
@@ -88,7 +96,24 @@ export class SuperAdminResearchComponent {
     return resolveMechanicsVersion(game.mechanicsVersion, createdDate?.toISOString());
   }
 
+  get isServerPaginated(): boolean {
+    return this.totalCount !== null;
+  }
+
   get availableMechanicsVersions(): { version: number; count: number }[] {
+    if (this.versionBreakdown && Object.keys(this.versionBreakdown).length > 0) {
+      const parsedEntries: { version: number; count: number }[] = [];
+      for (const [key, count] of Object.entries(this.versionBreakdown)) {
+        const version = Number(key.replace(/^v/i, ''));
+        if (Number.isInteger(version) && version >= 1 && typeof count === 'number' && count > 0) {
+          parsedEntries.push({ version, count });
+        }
+      }
+      if (parsedEntries.length > 0) {
+        return parsedEntries.sort((a, b) => b.version - a.version);
+      }
+    }
+
     const counts = new Map<number, number>();
     for (const game of this.researchGames) {
       const version = this.getMechanicsVersion(game);
@@ -100,16 +125,69 @@ export class SuperAdminResearchComponent {
   }
 
   get filteredResearchGames(): Game[] {
-    if (this.selectedMechanicsVersion === null) {
+    if (this.isServerPaginated || this.selectedMechanicsVersion === null) {
       return this.researchGames;
     }
     return this.researchGames.filter((game) => this.getMechanicsVersion(game) === this.selectedMechanicsVersion);
+  }
+
+  get displayTotalCount(): number {
+    if (this.isServerPaginated) {
+      return this.totalCount ?? 0;
+    }
+    return this.filteredResearchGames.length;
+  }
+
+  get unfilteredTotalCount(): number {
+    if (!this.isServerPaginated) {
+      return this.researchGames.length;
+    }
+    if (this.versionBreakdown && Object.keys(this.versionBreakdown).length > 0) {
+      return this.availableMechanicsVersions.reduce((sum, item) => sum + item.count, 0);
+    }
+    return this.totalCount ?? 0;
+  }
+
+  get effectiveTotalPages(): number {
+    if (this.isServerPaginated) {
+      return Math.max(1, this.totalPages);
+    }
+    return 1;
+  }
+
+  get effectiveCurrentPage(): number {
+    return Math.max(1, Math.min(this.currentPage, this.effectiveTotalPages));
+  }
+
+  get rangeStart(): number {
+    if (this.displayTotalCount === 0 || this.filteredResearchGames.length === 0) {
+      return 0;
+    }
+    if (!this.isServerPaginated) {
+      return 1;
+    }
+    return (this.effectiveCurrentPage - 1) * this.pageSize + 1;
+  }
+
+  get rangeEnd(): number {
+    if (this.displayTotalCount === 0 || this.filteredResearchGames.length === 0) {
+      return 0;
+    }
+    if (!this.isServerPaginated) {
+      return this.filteredResearchGames.length;
+    }
+    return Math.min(this.displayTotalCount, this.rangeStart + this.filteredResearchGames.length - 1);
   }
 
   get comparisonVersionOptions(): { version: number; label: string }[] {
     const byVersion = new Map<number, string>();
     for (const entry of this.mechanicsRegistry.versions) {
       byVersion.set(entry.version, entry.label);
+    }
+    for (const item of this.availableMechanicsVersions) {
+      if (!byVersion.has(item.version)) {
+        byVersion.set(item.version, `v${item.version}`);
+      }
     }
     for (const game of this.researchGames) {
       const version = this.getMechanicsVersion(game);
@@ -207,12 +285,21 @@ export class SuperAdminResearchComponent {
   }
 
   onVersionFilterChange(rawValue: string | number | null): void {
-    if (rawValue === '' || rawValue === null || rawValue === undefined) {
-      this.selectedMechanicsVersion = null;
+    let nextVersion: number | null = null;
+    if (rawValue !== '' && rawValue !== null && rawValue !== undefined) {
+      const parsed = Number(rawValue);
+      nextVersion = Number.isInteger(parsed) && parsed >= 1 ? parsed : null;
+    }
+    this.selectedMechanicsVersion = nextVersion;
+    this.versionFilterChange.emit(nextVersion);
+  }
+
+  goToPage(page: number): void {
+    if (this.isLoading) return;
+    if (page < 1 || page > this.effectiveTotalPages || page === this.effectiveCurrentPage) {
       return;
     }
-    const parsed = Number(rawValue);
-    this.selectedMechanicsVersion = Number.isInteger(parsed) && parsed >= 1 ? parsed : null;
+    this.pageChange.emit(page);
   }
 
   onCompareVersionChange(rawValue: string | number | null): void {

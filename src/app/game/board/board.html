@@ -365,28 +365,15 @@
       (touchmove)="onTouchMove($event)"
       (touchend)="onTouchEnd($event)"
       (click)="onBackgroundClick($event)">
-      <!-- Read Only Banner -->
-      @if (showReadOnlyBanner) {
-      <div class="absolute top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2">
+      <!-- Read Only Banner (Admin Preview only) -->
+      @if (showReadOnlyBanner && !isResearchReplay) {
+      <div class="shrink-0 pt-1.5 flex items-center justify-center z-30">
         <div
           data-testid="read-only-banner"
-          class="bg-amber-500 text-black px-4 py-1.5 rounded-lg font-bold shadow-lg border border-amber-300 pointer-events-none"
-          [class.animate-pulse]="!isResearchReplay">
-          @if (isResearchReplay) {
-            <ng-container>Nur Lesezugriff (Forschungsdaten)</ng-container>
-          } @else {
-            <ng-container>Nur Lesezugriff (Admin-Vorschau)</ng-container>
-          }
+          class="bg-amber-500 text-black px-3 py-1 rounded-lg text-xs font-bold shadow border border-amber-300 pointer-events-none"
+        >
+          Nur Lesezugriff (Admin-Vorschau)
         </div>
-        @if (isResearchReplay) {
-          <a
-            routerLink="/research"
-            data-testid="back-to-research-btn"
-            class="px-3 py-1.5 bg-gray-900 hover:bg-gray-800 text-emerald-400 hover:text-emerald-300 font-bold text-xs rounded-lg border border-gray-700 shadow-lg transition-colors"
-          >
-            Zurück zu Forschungsdaten
-          </a>
-        }
       </div>
       }
 
@@ -403,7 +390,12 @@
           <div class="w-auto flex justify-center order-1 lg:order-2 shrink-0">
             <div data-testid="round-indicator" data-tour="round-selector"
               class="shrink-0 flex items-center gap-0.5 sm:gap-1 bg-gray-900 px-2 sm:px-3 py-1 rounded-lg border border-gray-700 shadow-md">
-              <button (click)="goToRound(viewingRound - 1)" [disabled]="viewingRound === 0"
+              <button
+                type="button"
+                data-testid="round-prev-btn"
+                aria-label="Vorherige Runde"
+                (click)="goToRound(viewingRound - 1)"
+                [disabled]="viewingRound === 0"
                 class="text-slate-400 hover:text-white disabled:opacity-30 disabled:pointer-events-none">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
                   <path fill-rule="evenodd"
@@ -420,7 +412,12 @@
                   Jahr {{ viewingRound }} von {{ totalRounds }}
                 }
               </span>
-              <button (click)="goToRound(viewingRound + 1)" [disabled]="viewingRound >= maxRoundNumber"
+              <button
+                type="button"
+                data-testid="round-next-btn"
+                aria-label="Nächste Runde"
+                (click)="goToRound(viewingRound + 1)"
+                [disabled]="viewingRound >= maxRoundNumber"
                 class="text-slate-400 hover:text-white disabled:opacity-30 disabled:pointer-events-none">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
                   <path fill-rule="evenodd"

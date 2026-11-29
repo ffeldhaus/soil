@@ -564,7 +564,7 @@ describe('Telemetry Service (Zero-Cookie / Zero-PII Aggregate Counters)', () => 
     expect(written.data.updatedAt).to.be.an.instanceOf(Timestamp);
   });
 
-  it('cleans up telemetry_local_sessions older than 400 days in batches of 200', async () => {
+  it('cleans up telemetry_local_sessions older than 7 days in batches of 200', async () => {
     const now = new Date('2026-11-25T12:00:00.000Z');
     let cutoffUsed: Timestamp | null = null;
     const batchDeleteStub = sinon.stub();
@@ -598,17 +598,66 @@ describe('Telemetry Service (Zero-Cookie / Zero-PII Aggregate Counters)', () => 
 
     const deleted = await cleanupExpiredLocalSessions(mockDb, now);
     expect(deleted).to.equal(2);
-    expect(cutoffUsed?.toMillis()).to.equal(now.getTime() - 400 * 86_400_000);
+    expect(cutoffUsed?.toMillis()).to.equal(now.getTime() - 7 * 86_400_000);
     expect(batchDeleteStub.callCount).to.equal(2);
     expect(batchCommitStub.calledOnce).to.equal(true);
   });
 
-  it('aggregates active round distribution across local sessions (400d items, 30d legacy buckets) and cloud games with finished length summaries', async () => {
+  it('re-creates a purged local session when the game resumes and sends new telemetry', async () => {
+    const store = new Map<string, Record<string, any>>();
+    const mockDb: any = {
+      collection: (name: string) => {
+        if (name === 'telemetry_local_sessions') {
+          return {
+            doc: (slot: string) => ({
+              set: async (data: Record<string, any>) => {
+                store.set(slot, { ...(store.get(slot) || {}), ...data });
+              },
+            }),
+            where: () => ({
+              select: () => ({
+                get: async () => ({
+                  docs: Array.from(store.entries()).map(([id, data]) => ({ id, data: () => data })),
+                }),
+              }),
+            }),
+          };
+        }
+        return {
+          select: () => ({ get: async () => ({ docs: [] }) }),
+        };
+      },
+    };
+
+    // Simulate a previously expired/purged slot that is absent from Firestore
+    const before = await aggregateActiveRoundDistribution(mockDb, new Date());
+    expect(before.localActiveSessions).to.equal(0);
+
+    // Player resumes the local game after >7 days and advances to round 5
+    const req: any = {
+      method: 'POST',
+      headers: { 'user-agent': 'Mozilla/5.0' },
+      ip: '198.51.100.77',
+      body: {
+        mode: 'web',
+        sessions: [{ slot: 'a1b2c3d4e5f6a7b8', currentRound: 5, roundLimit: 6, status: 'in_progress' }],
+      },
+    };
+    const res: any = { status: sinon.stub().returnsThis(), send: sinon.stub(), setHeader: sinon.stub() };
+    await handleTelemetryHttpRequest(req, res, mockDb);
+
+    expect(res.status.calledWith(204)).to.equal(true);
+    const after = await aggregateActiveRoundDistribution(mockDb, new Date());
+    expect(after.localActiveSessions).to.equal(1);
+    expect(after.buckets).to.deep.equal([{ round: 5, remaining: 1, roundLimit: 6, count: 1, source: 'local' }]);
+  });
+
+  it('aggregates active round distribution across local sessions (7d retention) and cloud games with finished length summaries', async () => {
     const now = new Date('2026-11-25T12:00:00.000Z');
     const recentTs = Timestamp.fromMillis(now.getTime() - 2 * 86_400_000);
     const createdTs = Timestamp.fromMillis(now.getTime() - 5 * 86_400_000);
-    const olderWithin400dTs = Timestamp.fromMillis(now.getTime() - 35 * 86_400_000);
-    const expired400dTs = Timestamp.fromMillis(now.getTime() - 410 * 86_400_000);
+    const expired8dTs = Timestamp.fromMillis(now.getTime() - 8 * 86_400_000);
+    const expired35dTs = Timestamp.fromMillis(now.getTime() - 35 * 86_400_000);
 
     const mockDb: any = {
       collection: (name: string) => {
@@ -647,7 +696,7 @@ describe('Telemetry Service (Zero-Cookie / Zero-PII Aggregate Counters)', () => 
                       currentRound: 2,
                       roundLimit: 10,
                       status: 'in_progress',
-                      updatedAt: olderWithin400dTs,
+                      updatedAt: expired8dTs,
                     }),
                   },
                   {
@@ -656,7 +705,7 @@ describe('Telemetry Service (Zero-Cookie / Zero-PII Aggregate Counters)', () => 
                       currentRound: 2,
                       roundLimit: 6,
                       status: 'in_progress',
-                      updatedAt: expired400dTs,
+                      updatedAt: expired35dTs,
                     }),
                   },
                 ],
@@ -744,16 +793,16 @@ describe('Telemetry Service (Zero-Cookie / Zero-PII Aggregate Counters)', () => 
       { roundLimit: 6, count: 1 },
       { roundLimit: 20, count: 1 },
     ]);
-    // 6 local items (s1..s5 + s7 within 400d; excludes deleted s6 and >400d s8) + 4 cloud items (g1, g2, g5, g6)
-    expect(dist.items?.length).to.equal(10);
+    // 5 local items (s1..s5 within 7d; excludes deleted s6 and >7d s7, s8) + 4 cloud items (g1, g2, g5, g6)
+    expect(dist.items?.length).to.equal(9);
     expect(dist.items).to.deep.include({
-      round: 2,
-      remaining: 8,
+      round: 4,
+      remaining: 6,
       roundLimit: 10,
       source: 'local',
       status: 'in_progress',
       startedAtMs: null,
-      lastActivityMs: olderWithin400dTs.toMillis(),
+      lastActivityMs: recentTs.toMillis(),
     });
     expect(dist.items).to.deep.include({
       round: 4,
