@@ -104,6 +104,7 @@ describe('Public Research Service, API & MCP Server', () => {
       name: 'Classroom Game',
       status: 'finished',
       currentRoundNumber: 1,
+      mechanicsVersion: 3,
       migratedFrom: 'cloud-202',
       settings: { length: 15, difficulty: 'hard', playerLabel: 'Group' },
       config: { numPlayers: 2, numRounds: 15, numAi: 0, advancedPricingEnabled: true },
@@ -264,15 +265,26 @@ describe('Public Research Service, API & MCP Server', () => {
       expect(p1.sustainabilityScore).to.be.greaterThan(1000);
     });
 
-    it('derives cloud sourceType for multiplayer or cloud-migrated games', () => {
+    it('derives cloud sourceType for multiplayer or cloud-migrated games and preserves mechanicsVersion', () => {
+      const legacySanitized = sanitizeResearchGameForPublic(sampleRawResearchGames[0]);
+      expect(legacySanitized.mechanicsVersion).to.equal(2); // inferred from pre-cutoff 2026-03-01 createdAt
+
       const sanitized = sanitizeResearchGameForPublic(sampleRawResearchGames[1]);
       expect(sanitized.sourceType).to.equal('cloud');
+      expect(sanitized.mechanicsVersion).to.equal(3);
       expect(sanitized).to.not.have.property('migratedFrom');
+
+      const postCutoffSanitized = sanitizeResearchGameForPublic({
+        ...sampleRawResearchGames[0],
+        mechanicsVersion: undefined,
+        createdAt: '2026-11-10T10:00:00.000Z',
+      });
+      expect(postCutoffSanitized.mechanicsVersion).to.equal(3);
     });
   });
 
   describe('computeResearchSummary & buildPublicResearchDataset', () => {
-    it('computes accurate aggregate statistics and crop shares across games', () => {
+    it('computes accurate aggregate statistics, crop shares, and versionBreakdown across games', () => {
       const sanitizedGames = sampleRawResearchGames.map(sanitizeResearchGameForPublic);
       const summary = computeResearchSummary(sanitizedGames);
 
@@ -292,9 +304,10 @@ describe('Public Research Service, API & MCP Server', () => {
       expect(summary.cropShares.Wheat).to.equal(25);
       expect(summary.difficultyBreakdown).to.deep.equal({ easy: 0, normal: 1, hard: 1 });
       expect(summary.sourceBreakdown).to.deep.equal({ local: 1, cloud: 1 });
+      expect(summary.versionBreakdown).to.deep.equal({ v2: 1, v3: 1 });
     });
 
-    it('filters dataset by difficulty, sourceType, and organicOnly', async () => {
+    it('filters dataset by difficulty, sourceType, organicOnly, and mechanicsVersion', async () => {
       stubResearchFirestore();
 
       const allData = await buildPublicResearchDataset(db, { page: 1, pageSize: 10 });
@@ -308,19 +321,33 @@ describe('Public Research Service, API & MCP Server', () => {
       const hardCloudData = await buildPublicResearchDataset(db, { difficulty: 'hard', sourceType: 'cloud' });
       expect(hardCloudData.total).to.equal(1);
       expect(hardCloudData.games[0].id).to.equal('research_cloud-202');
+
+      const v3Only = await buildPublicResearchDataset(db, { mechanicsVersion: 3 });
+      expect(v3Only.total).to.equal(1);
+      expect(v3Only.games[0].id).to.equal('research_cloud-202');
+      expect(v3Only.summary.versionBreakdown).to.deep.equal({ v3: 1 });
+
+      const v2Only = await buildPublicResearchDataset(db, { mechanicsVersion: 2 });
+      expect(v2Only.total).to.equal(1);
+      expect(v2Only.games[0].id).to.equal('research_local-101');
     });
   });
 
   describe('formatResearchGamesAsCsv', () => {
-    it('formats games into RFC-4180 CSV with expected columns and values', () => {
+    it('formats games into RFC-4180 CSV with expected columns and values including mechanicsVersion', () => {
       const csv = formatResearchGamesAsCsv(sampleRawResearchGames);
       const lines = csv.split('\n');
 
       expect(lines[0]).to.equal(CSV_COLUMNS.join(','));
+      expect(CSV_COLUMNS[0]).to.equal('gameId');
+      expect(CSV_COLUMNS[1]).to.equal('mechanicsVersion');
       // 2 rounds from game 1 + 1 round from game 2 = 3 data rows + 1 header row
       expect(lines.length).to.equal(4);
-      expect(lines[1]).to.include('research_local-101,local,normal,2,player-research_local-101-1,Team 1,false,1,true');
+      expect(lines[1]).to.include(
+        'research_local-101,2,local,normal,2,player-research_local-101-1,Team 1,false,1,true',
+      );
       expect(lines[2]).to.include('Drought,aphid;beetle');
+      expect(lines[3]).to.include('research_cloud-202,3,cloud,hard,1,player-research_cloud-202-1,Team 1,false,1,false');
     });
   });
 
@@ -503,7 +530,86 @@ describe('Public Research Service, API & MCP Server', () => {
       await handleResearchApiHttpRequest(db, { method: 'GET', query: { format: 'csv' } }, csvRes);
       expect(csvRes.statusCode).to.equal(200);
       expect(csvRes.headers['Content-Type']).to.include('text/csv');
-      expect(csvRes.body).to.include('gameId,sourceType,difficulty');
+      expect(csvRes.body).to.include('gameId,mechanicsVersion,sourceType,difficulty');
+
+      // 5. GET filtered by mechanicsVersion (JSON & CSV)
+      const v3JsonRes = createMockRes();
+      await handleResearchApiHttpRequest(db, { method: 'GET', query: { mechanicsVersion: '3' } }, v3JsonRes);
+      expect(v3JsonRes.statusCode).to.equal(200);
+      expect(v3JsonRes.body.total).to.equal(1);
+      expect(v3JsonRes.body.games[0].id).to.equal('research_cloud-202');
+
+      const v3CsvRes = createMockRes();
+      await handleResearchApiHttpRequest(
+        db,
+        { method: 'GET', query: { format: 'csv', mechanicsVersion: '3' } },
+        v3CsvRes,
+      );
+      expect(v3CsvRes.statusCode).to.equal(200);
+      expect(v3CsvRes.body.split('\n')).to.have.length(2);
+      expect(v3CsvRes.body).to.include('research_cloud-202,3,cloud');
+    });
+
+    it('serves mechanics registry endpoints (?resource=mechanics & ?resource=mechanics-diff)', async () => {
+      stubResearchFirestore();
+
+      const versionsRes = createMockRes();
+      await handleResearchApiHttpRequest(db, { method: 'GET', query: { resource: 'mechanics' } }, versionsRes);
+      expect(versionsRes.statusCode).to.equal(200);
+      expect(versionsRes.body.currentVersion).to.equal(3);
+      expect(versionsRes.body.versions).to.be.an('array');
+
+      const specRes = createMockRes();
+      await handleResearchApiHttpRequest(
+        db,
+        { method: 'GET', query: { resource: 'mechanics', version: '3' } },
+        specRes,
+      );
+      expect(specRes.statusCode).to.equal(200);
+      expect(specRes.body.version).to.equal(3);
+      expect(specRes.body.constants.organicYieldFactor).to.equal(0.4);
+
+      const unknownSpecRes = createMockRes();
+      await handleResearchApiHttpRequest(
+        db,
+        { method: 'GET', query: { resource: 'mechanics', version: '2' } },
+        unknownSpecRes,
+      );
+      expect(unknownSpecRes.statusCode).to.equal(404);
+
+      const badSpecRes = createMockRes();
+      await handleResearchApiHttpRequest(
+        db,
+        { method: 'GET', query: { resource: 'mechanics', version: 'abc' } },
+        badSpecRes,
+      );
+      expect(badSpecRes.statusCode).to.equal(400);
+
+      const diffRes = createMockRes();
+      await handleResearchApiHttpRequest(
+        db,
+        { method: 'GET', query: { resource: 'mechanics-diff', from: '3', to: '3' } },
+        diffRes,
+      );
+      expect(diffRes.statusCode).to.equal(200);
+      expect(diffRes.body.identical).to.be.true;
+      expect(diffRes.body.summary.totalChanges).to.equal(0);
+
+      const badDiffRes = createMockRes();
+      await handleResearchApiHttpRequest(
+        db,
+        { method: 'GET', query: { resource: 'mechanics-diff', from: '3' } },
+        badDiffRes,
+      );
+      expect(badDiffRes.statusCode).to.equal(400);
+
+      const missingDiffRes = createMockRes();
+      await handleResearchApiHttpRequest(
+        db,
+        { method: 'GET', query: { resource: 'mechanics-diff', from: '2', to: '3' } },
+        missingDiffRes,
+      );
+      expect(missingDiffRes.statusCode).to.equal(404);
     });
 
     it('enforces per-IP rate limiting', () => {
@@ -531,7 +637,7 @@ describe('Public Research Service, API & MCP Server', () => {
         id: 2,
         method: 'tools/list',
       });
-      expect(toolsListRes.result.tools).to.have.length(4);
+      expect(toolsListRes.result.tools).to.have.length(7);
 
       const summaryCallRes = await processMcpJsonRpc(db, {
         jsonrpc: '2.0',
@@ -542,6 +648,28 @@ describe('Public Research Service, API & MCP Server', () => {
       expect(summaryCallRes.result.isError).to.be.false;
       const parsedSummary = JSON.parse(summaryCallRes.result.content[0].text);
       expect(parsedSummary.summary.totalGames).to.equal(2);
+      expect(parsedSummary.summary.versionBreakdown).to.deep.equal({ v2: 1, v3: 1 });
+
+      const v3SummaryCallRes = await processMcpJsonRpc(db, {
+        jsonrpc: '2.0',
+        id: 31,
+        method: 'tools/call',
+        params: { name: 'get_research_summary', arguments: { mechanicsVersion: 3 } },
+      });
+      expect(v3SummaryCallRes.result.isError).to.be.false;
+      const parsedV3Summary = JSON.parse(v3SummaryCallRes.result.content[0].text);
+      expect(parsedV3Summary.summary.totalGames).to.equal(1);
+
+      const v2GamesListCallRes = await processMcpJsonRpc(db, {
+        jsonrpc: '2.0',
+        id: 32,
+        method: 'tools/call',
+        params: { name: 'list_research_games', arguments: { mechanicsVersion: 2 } },
+      });
+      expect(v2GamesListCallRes.result.isError).to.be.false;
+      const parsedV2Games = JSON.parse(v2GamesListCallRes.result.content[0].text);
+      expect(parsedV2Games.total).to.equal(1);
+      expect(parsedV2Games.games[0].id).to.equal('research_local-101');
 
       const trajectoryCallRes = await processMcpJsonRpc(db, {
         jsonrpc: '2.0',
@@ -564,6 +692,52 @@ describe('Public Research Service, API & MCP Server', () => {
       const parsedConstants = JSON.parse(constantsCallRes.result.content[0].text);
       expect(parsedConstants.crops).to.have.property('Wheat');
 
+      const versionsCallRes = await processMcpJsonRpc(db, {
+        jsonrpc: '2.0',
+        id: 51,
+        method: 'tools/call',
+        params: { name: 'list_mechanics_versions', arguments: {} },
+      });
+      expect(versionsCallRes.result.isError).to.be.false;
+      const parsedVersions = JSON.parse(versionsCallRes.result.content[0].text);
+      expect(parsedVersions.currentVersion).to.equal(3);
+
+      const specCallRes = await processMcpJsonRpc(db, {
+        jsonrpc: '2.0',
+        id: 52,
+        method: 'tools/call',
+        params: { name: 'get_mechanics_spec', arguments: { version: 3 } },
+      });
+      expect(specCallRes.result.isError).to.be.false;
+      const parsedSpec = JSON.parse(specCallRes.result.content[0].text);
+      expect(parsedSpec.version).to.equal(3);
+      expect(parsedSpec.constants.organicYieldFactor).to.equal(0.4);
+
+      const diffCallRes = await processMcpJsonRpc(db, {
+        jsonrpc: '2.0',
+        id: 53,
+        method: 'tools/call',
+        params: { name: 'compare_mechanics_versions', arguments: { fromVersion: 3, toVersion: 3 } },
+      });
+      expect(diffCallRes.result.isError).to.be.false;
+      const parsedDiff = JSON.parse(diffCallRes.result.content[0].text);
+      expect(parsedDiff.identical).to.be.true;
+
+      const invalidDiffCallRes = await processMcpJsonRpc(db, {
+        jsonrpc: '2.0',
+        id: 54,
+        method: 'tools/call',
+        params: { name: 'compare_mechanics_versions', arguments: { fromVersion: 2, toVersion: 3 } },
+      });
+      expect(invalidDiffCallRes.result.isError).to.be.true;
+
+      const resourcesListRes = await processMcpJsonRpc(db, {
+        jsonrpc: '2.0',
+        id: 60,
+        method: 'resources/list',
+      });
+      expect(resourcesListRes.result.resources).to.have.length(4);
+
       const resourceReadRes = await processMcpJsonRpc(db, {
         jsonrpc: '2.0',
         id: 6,
@@ -571,6 +745,24 @@ describe('Public Research Service, API & MCP Server', () => {
         params: { uri: 'soil://research/summary' },
       });
       expect(resourceReadRes.result.contents[0].uri).to.equal('soil://research/summary');
+
+      const mechVersionsRes = await processMcpJsonRpc(db, {
+        jsonrpc: '2.0',
+        id: 61,
+        method: 'resources/read',
+        params: { uri: 'soil://research/mechanics/versions' },
+      });
+      expect(mechVersionsRes.result.contents[0].uri).to.equal('soil://research/mechanics/versions');
+      expect(JSON.parse(mechVersionsRes.result.contents[0].text).currentVersion).to.equal(3);
+
+      const mechCurrentRes = await processMcpJsonRpc(db, {
+        jsonrpc: '2.0',
+        id: 62,
+        method: 'resources/read',
+        params: { uri: 'soil://research/mechanics/current' },
+      });
+      expect(mechCurrentRes.result.contents[0].uri).to.equal('soil://research/mechanics/current');
+      expect(JSON.parse(mechCurrentRes.result.contents[0].text).version).to.equal(3);
 
       // HTTP GET returns server metadata
       let httpStatus = 0;

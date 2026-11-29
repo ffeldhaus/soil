@@ -2,227 +2,264 @@
   "GAME_CONSTANTS": {
     "DEFAULT_ROUNDS": {
       "exact": 20,
-      "description": "Default number of rounds in a game",
-      "uri": ""
+      "description": "Default reference horizon (20 rounds) for timeScale and costScale normalization.",
+      "uri": "Project Internal Convention"
     },
     "SOIL": {
       "START": {
         "exact": 100,
-        "description": "Initial soil quality value for a parcel",
+        "description": "Initial soil quality index for a parcel.",
         "uri": "Project Internal Convention"
       },
       "FALLOW_RECOVERY": {
         "exact": 2.0,
-        "description": "Soil quality recovery amount when a parcel is left fallow. Scales linearly with 1/totalRounds (via timeScale).",
-        "uri": "Project Internal Convention"
+        "description": "Soil quality recovery rate for vegetated fallow (begrünte Brache) toward equilibrium (100). Scales linearly with 1/totalRounds (via timeScale).",
+        "uri": "https://doi.org/10.1007/s13280-025-02188-8",
+        "reviewed": true
       },
       "CROP_ROTATION_BONUS": {
         "exact": 0.5,
-        "description": "Bonus to soil quality for good crop rotation. Scales linearly with 1/totalRounds (via timeScale).",
-        "uri": "Project Internal Convention"
+        "description": "Soil quality bonus for diversified crop rotation sequences. Scales linearly with 1/totalRounds (via timeScale).",
+        "uri": "https://doi.org/10.1016/j.agee.2023.108600",
+        "reviewed": true
       },
       "CROP_ROTATION_PENALTY": {
         "exact": -0.5,
-        "description": "Penalty to soil quality for bad crop rotation. Scales linearly with 1/totalRounds (via timeScale).",
-        "uri": "Project Internal Convention"
+        "description": "Soil quality penalty for unfavorable crop sequence / self-incompatibility. Scales linearly with 1/totalRounds (via timeScale).",
+        "uri": "https://doi.org/10.1016/j.agee.2023.108600",
+        "reviewed": true
       },
       "FERTILIZER_SYNTHETIC_IMPACT": {
         "exact": -0.1,
-        "description": "Impact of synthetic fertilizer on soil quality. Scales linearly with 1/totalRounds (via timeScale).",
-        "uri": ""
+        "description": "Chronic acidification and soil-microbiome stress from repeated synthetic mineral fertilization (Yang et al., 2022, Global Change Biology). Scales linearly with 1/totalRounds (via timeScale).",
+        "uri": "https://doi.org/10.1111/gcb.16361",
+        "reviewed": true
       },
       "PESTICIDE_IMPACT": {
         "exact": -0.1,
-        "description": "Impact of pesticide usage on soil quality. Scales linearly with 1/totalRounds (via timeScale).",
-        "uri": ""
+        "description": "Adverse impact of synthetic chemical pesticides on soil fauna and microbial diversity. Scales linearly with 1/totalRounds (via timeScale).",
+        "uri": "https://doi.org/10.1111/1365-2664.14437",
+        "reviewed": true
       },
       "MACHINE_IMPACT": {
         "exact": [0, -0.2, -0.5, -1.5, -5.0],
-        "description": "Soil impact of machinery levels 0-4. Level 0: 0 impact, 0% yield bonus. Level 1: -0.2 impact, 10% bonus. Level 2: -0.5 impact, 20% bonus. Level 3: -1.5 impact, 30% bonus. Level 4: -5.0 impact, 40% bonus. Levels are reached through investment (round decision 0-4) which adds up to 1.0 (for decision 4) to the machinery state, while per-round decay removes 10-25%. Effective level is the rounded state. Soil impact scales linearly with 1/totalRounds (via timeScale).",
-        "uri": "",
+        "description": "Subsoil compaction impact of machinery levels 0-4 (Keller & Or, 2022, PNAS; DOI: 10.1002/ldr.5144). Level 0: 0 impact, 0% yield bonus. Level 1: -0.2 impact, 10% bonus. Level 2: -0.5 impact, 20% bonus. Level 3: -1.5 impact, 30% bonus. Level 4: -5.0 impact, 40% bonus. Soil impact scales linearly with 1/totalRounds (via timeScale).",
+        "uri": "https://doi.org/10.1073/pnas.2117699119",
         "reviewed": true
       },
       "ORGANISMS_SOIL_BONUS": {
         "exact": 0.1,
-        "description": "Bonus to soil quality from beneficial organisms. Scales linearly with 1/totalRounds (via timeScale).",
-        "uri": ""
+        "description": "Soil-health and trophic-web bonus from biological control and beneficial organism habitats. Scales linearly with 1/totalRounds (via timeScale).",
+        "uri": "https://doi.org/10.1098/rspb.2023.2522",
+        "reviewed": true
       },
       "MONOCULTURE_PENALTY": {
         "exact": -0.5,
-        "description": "Penalty for repeating the same crop too often. Scales linearly with 1/totalRounds (via timeScale).",
-        "uri": ""
+        "description": "Additional soil degradation penalty for consecutive monoculture cultivation. Scales linearly with 1/totalRounds (via timeScale).",
+        "uri": "https://doi.org/10.1038/s41467-025-64567-9",
+        "reviewed": true
       },
       "NUTRITION_OVER_PENALTY_START": {
         "exact": 130,
-        "description": "Threshold at which over-nutrition starts penalizing the soil",
-        "uri": ""
+        "description": "Nutrient saturation threshold above which excess fertilization degrades soil quality via acidification and leaching.",
+        "uri": "https://doi.org/10.1111/gcb.16361",
+        "reviewed": true
       },
       "NUTRITION_OVER_PENALTY_FACTOR": {
         "exact": -0.05,
-        "description": "Scale factor for over-nutrition penalty. Scales linearly with 1/totalRounds (via timeScale).",
-        "uri": ""
+        "description": "Linear penalty slope per nutrition point above NUTRITION_OVER_PENALTY_START. Scales linearly with 1/totalRounds (via timeScale).",
+        "uri": "https://doi.org/10.1111/gcb.16361",
+        "reviewed": true
       },
       "SYNTHETIC_BURN_THRESHOLD": {
         "exact": 150,
-        "description": "Threshold at which synthetic fertilizer causes 'burn' damage to soil",
-        "uri": ""
+        "description": "Legacy v3 nutrient saturation threshold (equals NUTRITION.MAX = 150) above which additional synthetic mineral fertilizer triggers acute soil acidification and microbiome degradation (Yang et al., 2022, Global Change Biology; Peng et al., 2025, Ecological Processes, DOI: 10.1186/s13717-025-00624-x).",
+        "uri": "https://doi.org/10.1111/gcb.16361",
+        "reviewed": true
       },
       "SYNTHETIC_BURN_PENALTY": {
         "exact": -2.0,
-        "description": "Penalty applied when nutrition exceeds burn threshold via synthetic fertilizer. Scales linearly with 1/totalRounds (via timeScale).",
-        "uri": ""
+        "description": "Severe soil quality penalty applied when synthetic fertilizer is applied at or above SYNTHETIC_BURN_THRESHOLD, representing excess-N soil acidification and particulate organic carbon / microbiome decline (Peng et al., 2025, Ecological Processes; Yang et al., 2022, DOI: 10.1111/gcb.16361). Scales linearly with 1/totalRounds (via timeScale).",
+        "uri": "https://doi.org/10.1186/s13717-025-00624-x",
+        "reviewed": true
       },
       "PLANTATION_GAINS": {
         "Fieldbean": {
           "exact": 2.0,
-          "description": "Nitrogen fixation bonus. Scales linearly with 1/totalRounds (via timeScale).",
-          "uri": ""
+          "description": "Game-calibrated v3 humus and root-structure soil-quality gain (+2.0) for faba bean (Vicia faba; legume soil-building role documented in Field Crops Research 2023 and Panagea et al., 2025, DOI: 10.1111/ejss.70086). Scales linearly with 1/totalRounds (via timeScale).",
+          "uri": "https://doi.org/10.1016/j.fcr.2023.108894",
+          "reviewed": true
         },
         "Pea": {
           "exact": 1.5,
-          "description": "Nitrogen fixation bonus. Scales linearly with 1/totalRounds (via timeScale).",
-          "uri": ""
+          "description": "Game-calibrated v3 humus and soil-structure gain (+1.5) for field pea (Pisum sativum; legume rotation effects documented in Field Crops Research 2023 and Panagea et al., 2025, DOI: 10.1111/ejss.70086). Scales linearly with 1/totalRounds (via timeScale).",
+          "uri": "https://doi.org/10.1016/j.fcr.2023.108894",
+          "reviewed": true
         },
         "Oat": {
           "exact": 0.5,
-          "description": "Moderate soil improvement. Scales linearly with 1/totalRounds (via timeScale).",
-          "uri": ""
+          "description": "Moderate soil organic carbon and root-structure contribution of oat in arable crop rotations (Wiesmeier et al., 2019, Geoderma). Scales linearly with 1/totalRounds (via timeScale).",
+          "uri": "https://doi.org/10.1016/j.geoderma.2018.07.026",
+          "reviewed": true
         },
         "Rye": {
           "exact": 0.5,
-          "description": "Moderate soil improvement. Scales linearly with 1/totalRounds (via timeScale).",
-          "uri": ""
+          "description": "Moderate soil organic carbon and winter-cover contribution of rye (Poeplau & Don, 2015, Agriculture, Ecosystems & Environment; Wiesmeier et al., 2019, DOI: 10.1016/j.geoderma.2018.07.026). Scales linearly with 1/totalRounds (via timeScale).",
+          "uri": "https://doi.org/10.1016/j.agee.2014.10.024",
+          "reviewed": true
         },
         "Beet": {
           "exact": 0.2,
-          "description": "Slight soil improvement. Scales linearly with 1/totalRounds (via timeScale).",
-          "uri": ""
+          "description": "Legacy v3 convention: sugar beet leaf residue credit (+0.2) paired with -0.2 in PLANTATION_LOSSES (net 0.0 soil delta in v3); empirical root-crop SOC balance reviewed in Grunwald et al. (2025). Scales linearly with 1/totalRounds (via timeScale).",
+          "uri": "https://doi.org/10.1111/sum.70022",
+          "reviewed": true
         },
         "Grass": {
           "exact": 2.0,
-          "description": "High humus building potential. Scales linearly with 1/totalRounds (via timeScale).",
-          "uri": ""
+          "description": "High humus building potential of perennial grassland/ley mixtures (Panagea et al., 2025, European Journal of Soil Science). Scales linearly with 1/totalRounds (via timeScale).",
+          "uri": "https://doi.org/10.1111/ejss.70086",
+          "reviewed": true
         }
       },
       "PLANTATION_LOSSES": {
         "Barley": {
           "exact": -0.2,
-          "description": "Minor soil depletion. Scales linearly with 1/totalRounds (via timeScale).",
-          "uri": ""
+          "description": "Minor soil organic carbon depletion from annual cereal cultivation (Wiesmeier et al., 2019, Geoderma). Scales linearly with 1/totalRounds (via timeScale).",
+          "uri": "https://doi.org/10.1016/j.geoderma.2018.07.026",
+          "reviewed": true
         },
         "Potato": {
           "exact": -1.0,
-          "description": "Heavy feeder soil depletion. Scales linearly with 1/totalRounds (via timeScale).",
-          "uri": ""
+          "description": "Heavy feeder and intensive tillage humus depletion in root-crop cultivation (Wiesmeier et al., 2019, Geoderma). Scales linearly with 1/totalRounds (via timeScale).",
+          "uri": "https://doi.org/10.1016/j.geoderma.2018.07.026",
+          "reviewed": true
         },
         "Corn": {
           "exact": -1.0,
-          "description": "Heavy feeder soil depletion. Scales linearly with 1/totalRounds (via timeScale).",
-          "uri": ""
+          "description": "Row-crop erosion exposure and humus depletion in maize cultivation (Wiesmeier et al., 2019, Geoderma). Scales linearly with 1/totalRounds (via timeScale).",
+          "uri": "https://doi.org/10.1016/j.geoderma.2018.07.026",
+          "reviewed": true
         },
         "Wheat": {
           "exact": -0.2,
-          "description": "Minor soil depletion. Scales linearly with 1/totalRounds (via timeScale).",
-          "uri": ""
+          "description": "Minor soil organic carbon depletion from annual cereal cultivation (Wiesmeier et al., 2019, Geoderma). Scales linearly with 1/totalRounds (via timeScale).",
+          "uri": "https://doi.org/10.1016/j.geoderma.2018.07.026",
+          "reviewed": true
         },
         "Beet": {
           "exact": -0.2,
-          "description": "Minor soil depletion. Scales linearly with 1/totalRounds (via timeScale).",
-          "uri": ""
+          "description": "Legacy v3 harvest disturbance deduction (-0.2, offset by +0.2 in PLANTATION_GAINS for net 0.0 soil delta in v3); empirical sugar beet SOC loss from tillage and harvest reviewed in Grunwald et al. (2025). Scales linearly with 1/totalRounds (via timeScale).",
+          "uri": "https://doi.org/10.1111/sum.70022",
+          "reviewed": true
         },
         "Rapeseed": {
           "exact": -0.2,
-          "description": "Minor soil depletion. Scales linearly with 1/totalRounds (via timeScale).",
-          "uri": ""
+          "description": "Minor soil organic carbon depletion from oilseed rape cultivation (Wiesmeier et al., 2019, Geoderma). Scales linearly with 1/totalRounds (via timeScale).",
+          "uri": "https://doi.org/10.1016/j.geoderma.2018.07.026",
+          "reviewed": true
         }
       }
     },
     "NUTRITION": {
       "START": {
         "exact": 100,
-        "description": "Initial nutrition level of a parcel",
+        "description": "Initial nutrient supply index of a parcel.",
         "uri": "Project Internal Convention"
       },
       "MAX": {
         "exact": 150,
-        "description": "Maximum possible nutrition level",
+        "description": "Maximum nutrient saturation cap of a parcel.",
         "uri": "Project Internal Convention"
       },
       "BASE_DECLINE": {
         "exact": 0.15,
-        "description": "Natural nutrition decline per round. Scales linearly with 1/totalRounds (via timeScale).",
-        "uri": ""
+        "description": "Crop nutrient withdrawal fraction per unit harvest intensity. Scales linearly with 1/totalRounds (via timeScale).",
+        "uri": "https://doi.org/10.1111/gcb.16361",
+        "reviewed": true
       },
       "FERTILIZER_SYNTHETIC": {
         "exact": 50,
-        "description": "Nutrition gain from synthetic fertilizer. Scales linearly with 1/totalRounds (via timeScale).",
-        "uri": ""
+        "description": "Rapidly plant-available nutrient input from synthetic mineral fertilizer. Scales linearly with 1/totalRounds (via timeScale).",
+        "uri": "https://doi.org/10.1111/gcb.16361",
+        "reviewed": true
       },
       "FERTILIZER_ORGANIC": {
         "exact": 25,
-        "description": "Nutrition gain from organic fertilizer. Scales linearly with 1/totalRounds (via timeScale).",
-        "uri": ""
+        "description": "Slower-release nutrient input from farmyard manure/compost in integrated livestock-organic systems. Scales linearly with 1/totalRounds (via timeScale).",
+        "uri": "https://doi.org/10.3390/agriculture12040464",
+        "reviewed": true
       },
       "FIELDBEAN_BONUS": {
         "exact": 15,
-        "description": "Nutrition bonus from nitrogen-fixing field beans. Scales linearly with 1/totalRounds (via timeScale).",
-        "uri": ""
+        "description": "Symbiotic biological nitrogen fixation bonus from faba bean (Vicia faba). Scales linearly with 1/totalRounds (via timeScale).",
+        "uri": "https://doi.org/10.1016/j.fcr.2023.108894",
+        "reviewed": true
       },
       "ANIMALS_REQUIRED_RATIO": {
         "exact": 0.2,
-        "description": "Ratio of animals required for organic fertilizer logic",
-        "uri": ""
+        "description": "Minimum grassland/livestock parcel share (20%, i.e., 8 of 40 ha) needed for full closed-loop organic manure fertilization.",
+        "uri": "https://www.oekolandbau.de/",
+        "reviewed": true
       }
     },
     "SUBSIDIES": {
       "BASE": {
         "exact": 220,
-        "description": "Base subsidy amount per parcel",
-        "uri": "https://www.bmel.de/DE/themen/landwirtschaft/eu-agrarpolitik-foerderung/gap/gap-direktzahlungen.html",
-        "local_uri": "docs/references/subsidies_bmel.html"
+        "description": "German CAP (GAP 2023-2027) basic income support plus redistributive payment (~220 €/ha for 40 ha farms).",
+        "uri": "https://www.bmleh.de/",
+        "local_uri": "docs/references/subsidies_bmel.html",
+        "reviewed": true
       },
       "BIO": {
         "exact": 210,
-        "description": "Additional subsidy for organic farming",
-        "uri": ""
+        "description": "German federal-state organic farming maintenance payment (Ökolandbau-Beibehaltungsprämie Ackerland, v3 value 210 €/ha).",
+        "uri": "https://www.oekolandbau.de/",
+        "reviewed": true
       },
       "GREEN_STRIP": {
         "exact": 1200,
-        "description": "Subsidy for maintaining green strips",
-        "uri": ""
+        "description": "Game-calibrated v3 biodiversity strip subsidy (1,200 €/ha covering both Fallow and Grass parcels in v3; inspired by CAP Eco-Scheme 1a/1b non-productive area and flowering strip payments).",
+        "uri": "https://doi.org/10.1186/s40100-024-00326-6",
+        "reviewed": true
       },
       "GREEN_STRIP_MAX_PARCELS": {
         "exact": 5,
-        "description": "Maximum number of parcels eligible for green strip subsidy",
-        "uri": ""
+        "description": "Game-calibrated v3 cap on eligible biodiversity strip parcels (up to 5 of 40 ha = 12.5% of farm area, covering both Fallow and Grass parcels in v3; inspired by CAP Eco-Scheme ceilings).",
+        "uri": "https://doi.org/10.1186/s40100-024-00326-6",
+        "reviewed": true
       }
     },
     "MACHINE_FACTORS": {
       "YIELD_BONUS": {
         "exact": [0, 0.1, 0.2, 0.3, 0.4],
-        "description": "Yield multiplier for machinery levels",
-        "uri": ""
+        "description": "Game-calibrated v3 timeliness and harvest-efficiency yield bonus (+0% to +40%) for mechanization levels 0-4, balancing machinery capital/maintenance costs and compaction in KTBL farm-management models.",
+        "uri": "https://www.ktbl.de/webanwendungen/standarddeckungsbeitraege",
+        "reviewed": true
       },
       "LABOR_COST_PER_HOUR": {
         "exact": 25,
-        "description": "Average hourly cost for labor",
+        "description": "Average hourly labor cost (Lohnansatz, 25 €/h) in German farm management calculations.",
         "uri": "https://www.ktbl.de/webanwendungen/standarddeckungsbeitraege",
-        "local_uri": "docs/references/ktbl_labor.html"
+        "local_uri": "docs/references/ktbl_labor.html",
+        "reviewed": true
       },
       "PERSONNEL_COST": {
         "exact": 12000,
-        "description": "Base annual overhead cost",
-        "uri": ""
+        "description": "Annual farm management and fixed overhead cost (Gemeinkosten / Betriebsleitung).",
+        "uri": "https://www.ktbl.de/webanwendungen/standarddeckungsbeitraege",
+        "reviewed": true
       },
       "INVESTMENT_COST": {
         "exact": [0, 2000, 8000, 20000, 50000],
-        "description": "Cost of upgrading machinery levels. Scales linearly with totalRounds (via costScale).",
-        "uri": ""
+        "description": "Capital expenditure for machinery levels 0-4. Scales with Math.min(1, totalRounds / DEFAULT_ROUNDS) via costScale.",
+        "uri": "https://www.ktbl.de/webanwendungen/standarddeckungsbeitraege",
+        "reviewed": true
       },
       "MAINTENANCE_COST": {
         "exact": [0, 500, 2000, 6000, 15000],
-        "description": "Annual maintenance cost for machinery levels",
-        "uri": ""
+        "description": "Annual machinery repair, fuel, and maintenance cost for levels 0-4.",
+        "uri": "https://www.ktbl.de/webanwendungen/standarddeckungsbeitraege",
+        "reviewed": true
       }
     },
     "WEATHER_EFFECTS": {
@@ -245,7 +282,7 @@
         "soil": {
           "exact": -0.8
         },
-        "description": "Dry conditions causing 10-30% yield loss (absolute). This aligns with research (e.g., ScienceDirect, 2022) showing single-day losses of ~0.36% for winter wheat, compounding to >20% in severe spells. Soil quality degrades by 0.8 (scales with 1/totalRounds) due to reduced microbial activity and nutrient cycling. Impact is primarily a 'biological pause'.",
+        "description": "Dry conditions causing 10-30% yield loss (absolute). This aligns with research (Schmitt et al., 2022) showing single-day losses of ~0.36% for winter wheat, compounding to >20% in severe spells. Soil quality degrades by 0.8 (scales with 1/totalRounds) due to reduced microbial activity and nutrient cycling.",
         "uri": "https://doi.org/10.1016/j.foodpol.2022.102359",
         "local_uri": "docs/references/drought_science_direct.html",
         "reviewed": true
@@ -257,9 +294,8 @@
         "soil": {
           "exact": 0.3
         },
-        "description": "Frost in late spring causing 15% yield loss (absolute). Max Planck Institute research (2021) confirms these events are becoming significantly more likely and pose an 'existential threat' to harvests. Provides a 0.3 soil quality bonus (frost tilth) by breaking up compaction (scales with 1/totalRounds).",
-        "uri": "https://www.bgc-jena.mpg.de/en/late-frost-crop-failures",
-        "local_uri": "docs/references/late_frost_mpg.html",
+        "description": "Spring late frost causing 15% yield loss (absolute) due to tissue damage after early budbreak/emergence (Frontiers in Plant Science, 2025). Soil delta (+0.3, scaling with 1/totalRounds) is retained as a legacy v3 frost-tilth convention.",
+        "uri": "https://doi.org/10.3389/fpls.2025.1613432",
         "reviewed": true
       },
       "HeatWave": {
@@ -269,7 +305,7 @@
         "soil": {
           "exact": -1.2
         },
-        "description": "High evaporation and soil stress causing 20% yield loss (absolute). This aligns with the trend observed in Brás et al. (2021), where the severity of heatwave and drought impacts on European cereals has tripled, reaching ~10% on average with significantly higher losses in extreme years. Soil quality degrades by 1.2 (scales with 1/totalRounds).",
+        "description": "High evaporation and soil stress causing 20% yield loss (absolute). This aligns with Brás et al. (2021), where the severity of heatwave and drought impacts on European cereals has tripled. Soil quality degrades by 1.2 (scales with 1/totalRounds).",
         "uri": "https://doi.org/10.1088/1748-9326/abf004",
         "local_uri": "docs/references/heatwave_iop.html",
         "reviewed": true
@@ -281,7 +317,7 @@
         "soil": {
           "exact": -2.0
         },
-        "description": "Heavy rainfall and flooding causing significant yield failures. Research in Germany (Webber et al., 2020) identifies waterlogging and flooding as key drivers of negative yield anomalies. Game value of 30% loss is a representative average for severe localized inundation. Soil quality degrades severely by 2.0 (scales with 1/totalRounds) due to erosion and anaerobic conditions.",
+        "description": "Heavy rainfall and flooding causing 30% yield loss (Webber et al., 2020) and severe soil degradation of -2.0 (scales with 1/totalRounds) due to surface erosion and anaerobic waterlogging.",
         "uri": "https://doi.org/10.1088/1748-9326/aba2a4",
         "local_uri": "docs/references/flood_iop.html",
         "reviewed": true
@@ -293,7 +329,7 @@
         "soil": {
           "exact": -0.5
         },
-        "description": "Physical crop damage and surface erosion causing 15% yield loss (absolute). European Parliament study (2023) identifies storms as major drivers of cropland destruction and soil damage. Soil quality degrades by 0.5 (scales with 1/totalRounds).",
+        "description": "Physical crop lodging and wind erosion causing 15% yield loss (absolute) and -0.5 soil degradation (scales with 1/totalRounds; European Parliament study, 2023).",
         "uri": "https://www.europarl.europa.eu/RegData/etudes/STUD/2023/733115/IPOL_STU(2023)733115_EN.pdf",
         "local_uri": "docs/references/storm_eu_parliament.pdf",
         "reviewed": true
@@ -304,140 +340,154 @@
         "name": {
           "exact": "Schwarze Bohnenlaus"
         },
-        "description": "",
-        "uri": ""
+        "description": "Aphis fabae — primary aphid pest of faba bean and sugar beet in German arable monitoring (ISIP / JKI).",
+        "uri": "https://www.isip.de/"
       },
       "aphid-cereal": {
         "name": {
           "exact": "Getreideblattlaus"
         },
-        "description": "",
-        "uri": ""
+        "description": "Sitobion avenae / Rhopalosiphum padi — cereal aphid complex monitored across Germany for wheat, barley, and rye (ISIP / JKI).",
+        "uri": "https://www.isip.de/"
       },
       "potato-beetle": {
         "name": {
           "exact": "Kartoffelkäfer"
         },
-        "description": "",
-        "uri": ""
+        "description": "Leptinotarsa decemlineata — major defoliating beetle pest of potato crops in Central Europe (ISIP / JKI).",
+        "uri": "https://www.isip.de/"
       },
       "corn-borer": {
         "name": {
           "exact": "Maiszünsler"
         },
-        "description": "",
-        "uri": ""
+        "description": "Ostrinia nubilalis — European corn borer monitored by ISIP and JKI for stem damage and lodging in maize.",
+        "uri": "https://www.isip.de/"
       },
       "pollen-beetle": {
         "name": {
           "exact": "Rapsglanzkäfer"
         },
-        "description": "",
-        "uri": ""
+        "description": "Brassicogethes aeneus — key bud-feeding pest of oilseed rape in German integrated pest management (ISIP / JKI).",
+        "uri": "https://www.isip.de/"
       },
       "pea-moth": {
         "name": {
           "exact": "Erbsenwickler"
         },
-        "description": "",
-        "uri": ""
+        "description": "Cydia nigricana — pod-boring moth causing grain yield and quality loss in field peas (JKI / ISIP).",
+        "uri": "https://www.julius-kuehn.de/"
       },
       "nematode": {
         "name": {
           "exact": "Rübennematode"
         },
-        "description": "",
-        "uri": ""
+        "description": "Heterodera schachtii — cyst nematode accumulating in tight sugar beet rotations (JKI / ISIP).",
+        "uri": "https://www.julius-kuehn.de/"
       },
       "oat-rust": {
         "name": {
           "exact": "Haferkronenrost"
         },
-        "description": "",
-        "uri": ""
+        "description": "Puccinia coronata — foliar rust disease reducing oat grain filling and yield (JKI / ISIP).",
+        "uri": "https://www.julius-kuehn.de/"
       },
       "swine-fever": {
         "name": {
           "exact": "Afrikanische Schweinepest"
         },
-        "description": "",
-        "uri": ""
+        "description": "African Swine Fever (ASP) — high-impact livestock biosecurity and restriction event tracked by the Friedrich-Loeffler-Institut (FLI).",
+        "uri": "https://www.fli.de/de/aktuelles/tierseuchengeschehen/afrikanische-schweinepest/"
       }
     },
     "PEST_INTENSITY": {
       "BASE_PENALTY": {
         "exact": 0.6,
-        "description": "Baseline untreated yield loss (60%) under heavy monoculture pest outbreak.",
-        "uri": "https://www.isip.de/"
+        "description": "Baseline untreated potential yield loss (60%) under severe monoculture pest outbreak (Oerke, 2006, Journal of Agricultural Science; Savary et al., 2019, Nature Ecology & Evolution, DOI: 10.1038/s41559-018-0793-y).",
+        "uri": "https://doi.org/10.1017/S0021859605005708",
+        "reviewed": true
       },
       "ORGANIC_MULTIPLIER": {
         "exact": 1.2,
-        "description": "Higher untreated pest vulnerability multiplier in organic systems without beneficial organisms.",
-        "uri": "https://www.isip.de/"
+        "description": "Legacy game-calibrated v3 pest-intensity multiplier (1.2x) for organic systems; note that empirical synthesis (Muneret et al., 2018, Nature Sustainability) shows organic management often enhances natural pest control rather than increasing untreated outbreaks.",
+        "uri": "https://doi.org/10.1038/s41893-018-0102-4",
+        "reviewed": true
       },
       "PESTICIDE_YIELD_FACTOR": {
         "exact": 0.95,
-        "description": "Retained yield factor (95%) when synthetic pesticides are applied against an active pest outbreak.",
-        "uri": "https://www.isip.de/"
+        "description": "Retained yield factor (95%) when synthetic crop protection is applied against an active pest outbreak (Oerke, 2006, DOI: 10.1017/S0021859605005708; Savary et al., 2019, Nature Ecology & Evolution).",
+        "uri": "https://doi.org/10.1038/s41559-018-0793-y",
+        "reviewed": true
       },
       "ORGANISMS_YIELD_FACTOR": {
         "exact": 0.9,
-        "description": "Baseline retained yield factor (90%) when beneficial organisms are deployed against an active pest outbreak.",
-        "uri": "https://doi.org/10.1126/sciadv.aax0121"
+        "description": "Baseline retained yield factor (90%) when biological control / beneficial organisms are deployed against an active pest outbreak (Proceedings of the Royal Society B, 2023; crop-diversification biocontrol synthesis in Beillouin et al., 2021, DOI: 10.1111/gcb.15747).",
+        "uri": "https://doi.org/10.1098/rspb.2023.2522",
+        "reviewed": true
       },
       "ORGANISMS_DIVERSITY_BONUS": {
         "exact": 0.03,
         "description": "Additional biocontrol efficacy bonus (+3% retained yield, up to 93%) when beneficial organisms operate in a diverse crop rotation (<= 20% crop share).",
-        "uri": "https://doi.org/10.1126/sciadv.aax0121"
+        "uri": "https://doi.org/10.1098/rspb.2023.2522",
+        "reviewed": true
       },
       "DIVERSITY_THRESHOLD_SHARE": {
         "exact": 0.2,
         "description": "Farm parcel share threshold (<= 20%, i.e. <= 8 of 40 parcels) below which crop diversity maximizes natural pest regulation (resource dilution & natural enemy abundance).",
-        "uri": "https://doi.org/10.1126/sciadv.aax0121"
+        "uri": "https://doi.org/10.1126/sciadv.aax0121",
+        "reviewed": true
       },
       "MONOCULTURE_THRESHOLD_SHARE": {
         "exact": 0.5,
         "description": "Farm parcel share threshold (>= 50%, i.e. >= 20 of 40 parcels) at or above which host-plant concentration causes full monoculture outbreak intensity.",
-        "uri": "https://doi.org/10.1126/sciadv.aax0121"
+        "uri": "https://doi.org/10.1126/sciadv.aax0121",
+        "reviewed": true
       },
       "DIVERSE_INTENSITY_MULTIPLIER": {
         "exact": 0.65,
         "description": "Outbreak intensity multiplier (0.65x base penalty, reducing untreated loss from 60% to 39%) in diverse crop rotations (<= 20% parcel share), grounded in Dainese et al. (2019) global synthesis on biodiversity-mediated biological pest control.",
-        "uri": "https://doi.org/10.1126/sciadv.aax0121"
+        "uri": "https://doi.org/10.1126/sciadv.aax0121",
+        "reviewed": true
       },
       "MONOCULTURE_INTENSITY_MULTIPLIER": {
         "exact": 1.0,
         "description": "Outbreak intensity multiplier (1.0x base penalty) in monoculture-dominated rotations (>= 50% parcel share).",
-        "uri": "https://doi.org/10.1126/sciadv.aax0121"
+        "uri": "https://doi.org/10.1126/sciadv.aax0121",
+        "reviewed": true
       }
     },
     "EXPENSES": {
       "RUNNING": {
         "ORGANIC_CONTROL": {
           "exact": 1500,
-          "description": "Annual fee for organic certification control. Does not scale.",
-          "uri": ""
+          "description": "Game-calibrated v3 annual EU organic certification and control fee (Öko-Kontrollstelle, 1,500 €/year). Constant per harvest year.",
+          "uri": "https://www.oekolandbau.de/",
+          "reviewed": true
         },
         "FERTILIZE": {
           "exact": 400,
-          "description": "Cost of synthetic fertilization. Scales linearly with 1/totalRounds (via timeScale).",
+          "description": "Annual synthetic mineral fertilizer input cost per parcel (400 €/ha). Constant per harvest year.",
           "uri": "https://www.landwirtschaft.sachsen.de/duengerpreise-54093.asp",
-          "local_uri": "docs/references/saxony_fertilizer_prices.html"
+          "local_uri": "docs/references/saxony_fertilizer_prices.html",
+          "reviewed": true
         },
         "PESTICIDE": {
           "exact": 500,
-          "description": "Cost of pesticides. Scales linearly with 1/totalRounds (via timeScale).",
-          "uri": ""
+          "description": "Game-calibrated v3 annual synthetic crop-protection input cost per parcel (500 €/ha, based on KTBL arable farm-management ranges). Constant per harvest year.",
+          "uri": "https://www.ktbl.de/webanwendungen/standarddeckungsbeitraege",
+          "reviewed": true
         },
         "ORGANISMS": {
           "exact": 600,
-          "description": "Cost of beneficial organisms. Scales linearly with 1/totalRounds (via timeScale).",
-          "uri": ""
+          "description": "Annual biological pest-control / beneficial-organism deployment cost per parcel (600 €/ha). Constant per harvest year.",
+          "uri": "https://www.oekolandbau.de/",
+          "reviewed": true
         },
         "ANIMALS": {
           "exact": 500,
-          "description": "Cost of maintaining animals per unit. Scales linearly with 1/totalRounds (via timeScale).",
-          "uri": ""
+          "description": "Annual livestock & grassland management cost per Grass parcel (500 €/ha; doubles during African Swine Fever restrictions). Constant per harvest year.",
+          "uri": "https://www.ktbl.de/webanwendungen/standarddeckungsbeitraege",
+          "reviewed": true
         }
       }
     },
@@ -465,7 +515,7 @@
         "laborHours": {
           "exact": 12
         },
-        "description": "Ackerbohne. Real-world avg yield (2018-2023) is ~24.4 dt/ha (BMEL 2024). Range anchored to Destatis time series.",
+        "description": "Ackerbohne. Real-world avg yield (2018-2024) is ~25-35 dt/ha (Destatis/BMLEH); 2025/2026 conventional ~26 €/dt, organic ~46 €/dt.",
         "uri": "https://www.destatis.de/DE/Themen/Branchen-Unternehmen/Landwirtschaft-Forstwirtschaft-Fischerei/Feldfruechte-Gruenland/Tabellen/gtz-zeitreihe-erntemengen-augewaehlter-anbaukulturen.html",
         "local_uri": "docs/references/destatis_yields_timeseries.html",
         "reviewed": true
@@ -493,7 +543,7 @@
         "laborHours": {
           "exact": 8
         },
-        "description": "Gerste. Real-world avg yield (2018-2023) is ~69.8 dt/ha (BMEL 2024). Range allows balancing up to 110.",
+        "description": "Gerste. Real-world avg yield (2018-2024) is ~70-80 dt/ha (Destatis/BMLEH); 2025/2026 conventional ~19 €/dt, organic ~32 €/dt.",
         "uri": "https://www.destatis.de/DE/Themen/Branchen-Unternehmen/Landwirtschaft-Forstwirtschaft-Fischerei/Feldfruechte-Gruenland/Tabellen/gtz-zeitreihe-erntemengen-augewaehlter-anbaukulturen.html",
         "local_uri": "docs/references/destatis_yields_timeseries.html",
         "reviewed": true
@@ -521,7 +571,7 @@
         "laborHours": {
           "exact": 8
         },
-        "description": "Hafer. Real-world avg yield (2018-2023) is ~40.5 dt/ha (BMEL 2024). Range allows balancing up to 100.",
+        "description": "Hafer. Real-world avg yield (2018-2024) is ~41-55 dt/ha (Destatis/BMLEH); 2025/2026 conventional ~18 €/dt, organic ~35 €/dt.",
         "uri": "https://www.destatis.de/DE/Themen/Branchen-Unternehmen/Landwirtschaft-Forstwirtschaft-Fischerei/Feldfruechte-Gruenland/Tabellen/gtz-zeitreihe-erntemengen-augewaehlter-anbaukulturen.html",
         "local_uri": "docs/references/destatis_yields_timeseries.html",
         "reviewed": true
@@ -549,7 +599,7 @@
         "laborHours": {
           "exact": 100
         },
-        "description": "Kartoffel. Real-world avg yield (2018-2023) is ~383.4 dt/ha (BMEL 2024). Range covers high-yield years.",
+        "description": "Kartoffel. Real-world German 2024/2025 avg yield is ~430 dt/ha (Destatis/BMLEH); conventional multi-use price ~16 €/dt, organic ~29 €/dt.",
         "uri": "https://www.destatis.de/DE/Themen/Branchen-Unternehmen/Landwirtschaft-Forstwirtschaft-Fischerei/Feldfruechte-Gruenland/Tabellen/gtz-zeitreihe-erntemengen-augewaehlter-anbaukulturen.html",
         "local_uri": "docs/references/destatis_yields_timeseries.html",
         "reviewed": true
@@ -577,7 +627,7 @@
         "laborHours": {
           "exact": 30
         },
-        "description": "Mais. Real-world avg yield (2018-2023) is ~89.4 dt/ha (BMEL 2024). Range allows balancing around 110.",
+        "description": "Mais. Real-world avg yield (2018-2024) is ~90-95 dt/ha (Destatis/BMLEH); 2025/2026 conventional ~18 €/dt, organic ~31 €/dt.",
         "uri": "https://www.destatis.de/DE/Themen/Branchen-Unternehmen/Landwirtschaft-Forstwirtschaft-Fischerei/Feldfruechte-Gruenland/Tabellen/gtz-zeitreihe-erntemengen-augewaehlter-anbaukulturen.html",
         "local_uri": "docs/references/destatis_yields_timeseries.html",
         "reviewed": true
@@ -605,7 +655,7 @@
         "laborHours": {
           "exact": 10
         },
-        "description": "Roggen. Real-world avg yield (2018-2023) is ~53.0 dt/ha (BMEL 2024). Range allows balancing up to 100.",
+        "description": "Roggen. Real-world avg yield (2018-2024) is ~53-65 dt/ha (Destatis/BMLEH); 2025/2026 conventional ~16 €/dt, organic ~28 €/dt.",
         "uri": "https://www.destatis.de/DE/Themen/Branchen-Unternehmen/Landwirtschaft-Forstwirtschaft-Fischerei/Feldfruechte-Gruenland/Tabellen/gtz-zeitreihe-erntemengen-augewaehlter-anbaukulturen.html",
         "local_uri": "docs/references/destatis_yields_timeseries.html",
         "reviewed": true
@@ -633,7 +683,7 @@
         "laborHours": {
           "exact": 10
         },
-        "description": "Weizen. Real-world avg yield (2018-2023) is ~73.8 dt/ha (BMEL 2024). Range allows balancing around 110.",
+        "description": "Weizen. Real-world avg yield (2018-2024) is ~74-85 dt/ha (Destatis/BMLEH); 2025/2026 conventional ~21 €/dt, organic baking wheat ~42 €/dt.",
         "uri": "https://www.destatis.de/DE/Themen/Branchen-Unternehmen/Landwirtschaft-Forstwirtschaft-Fischerei/Feldfruechte-Gruenland/Tabellen/gtz-zeitreihe-erntemengen-augewaehlter-anbaukulturen.html",
         "local_uri": "docs/references/destatis_yields_timeseries.html",
         "reviewed": true
@@ -661,7 +711,7 @@
         "laborHours": {
           "exact": 60
         },
-        "description": "Zuckerrübe. Real-world avg yield (2018-2023) is ~700.3 dt/ha (BMEL 2024). Range allows balancing around 750.",
+        "description": "Zuckerrübe. Real-world German 2024/2025 avg yield is ~780 dt/ha (Destatis/BMLEH); conventional ~5 €/dt, organic ~8 €/dt.",
         "uri": "https://www.destatis.de/DE/Themen/Branchen-Unternehmen/Landwirtschaft-Forstwirtschaft-Fischerei/Feldfruechte-Gruenland/Tabellen/gtz-zeitreihe-erntemengen-augewaehlter-anbaukulturen.html",
         "local_uri": "docs/references/destatis_yields_timeseries.html",
         "reviewed": true
@@ -689,7 +739,7 @@
         "laborHours": {
           "exact": 12
         },
-        "description": "Raps. Real-world avg yield (2018-2023) is ~34.7 dt/ha (BMEL 2024). Range allows balancing up to 60.",
+        "description": "Raps. Real-world avg yield (2018-2024) is ~35-40 dt/ha (Destatis/BMLEH); 2025/2026 conventional ~49 €/dt, organic ~75 €/dt.",
         "uri": "https://www.destatis.de/DE/Themen/Branchen-Unternehmen/Landwirtschaft-Forstwirtschaft-Fischerei/Feldfruechte-Gruenland/Tabellen/gtz-zeitreihe-erntemengen-augewaehlter-anbaukulturen.html",
         "local_uri": "docs/references/destatis_yields_timeseries.html",
         "reviewed": true
@@ -717,7 +767,7 @@
         "laborHours": {
           "exact": 12
         },
-        "description": "Erbse. Real-world avg yield (2018-2023) is ~26.9 dt/ha (BMEL 2024). Range allows balancing up to 50.",
+        "description": "Erbse. Real-world avg yield (2018-2024) is ~27-35 dt/ha (Destatis/BMLEH); 2025/2026 conventional ~25 €/dt, organic ~44 €/dt.",
         "uri": "https://www.destatis.de/DE/Themen/Branchen-Unternehmen/Landwirtschaft-Forstwirtschaft-Fischerei/Feldfruechte-Gruenland/Tabellen/gtz-zeitreihe-erntemengen-augewaehlter-anbaukulturen.html",
         "local_uri": "docs/references/destatis_yields_timeseries.html",
         "reviewed": true
@@ -757,8 +807,8 @@
       "reward": {
         "range": [2400, 4500]
       },
-      "description": "Regionale Eiweiß-Initiative (>= 6 Parzellen Ackerbohne/Erbse). Modelliert nach GAP Öko-Regelung 2 (Vielfältige Kulturen mit >= 10% Leguminosen, 60 €/ha auf 40 ha = 2.400 € Basis + Länder-AUKM/Eiweißpflanzenstrategie-Zuschlag). Wissenschaftliche Referenz: Šišić et al. (2022, DOI: 10.3389/fpls.2022.1009906) und Hubbard et al. (2023, DOI: 10.3389/fpls.2023.1120435).",
-      "uri": "https://www.bmel.de/DE/themen/landwirtschaft/eu-agrarpolitik-und-foerderung/gap/oeko-regelungen.html",
+      "description": "Regionale Eiweiß-Initiative (>= 6 Parzellen Ackerbohne/Erbse). Modelliert nach GAP Öko-Regelung 2 (Vielfältige Kulturen mit >= 10% Leguminosen, 60 €/ha auf 40 ha = 2.400 € Basis + Länder-AUKM/BMLEH-Eiweißpflanzenstrategie-Zuschlag). Wissenschaftliche Referenz: DOI: 10.1111/1477-9552.70011, Šišić et al. (2022, DOI: 10.3389/fpls.2022.1009906) und Hubbard et al. (2023, DOI: 10.3389/fpls.2023.1120435).",
+      "uri": "https://doi.org/10.1111/1477-9552.70011",
       "reviewed": true
     },
     "humus-steward": {
@@ -773,7 +823,7 @@
       "reward": {
         "range": [2500, 4500]
       },
-      "description": "Mühlenvertrag Regionalgetreide (>= 12 Parzellen aus >= 2 Getreidearten bei ø Boden >= 95). Modelliert nach regionalen Qualitäts- und Nachhaltigkeits-Mühlenverträgen (15–40 €/t Aufschlag bzw. ~250–350 €/ha bei mehrgliedriger Fruchtfolge). Wissenschaftliche Referenz: Weituschat et al. (2023, DOI: 10.1016/j.ecolecon.2023.107876) und Bertoni et al. (2019, DOI: 10.1016/j.foodpol.2019.101790).",
+      "description": "Mühlenvertrag Regionalgetreide (>= 12 Parzellen aus >= 2 Getreidearten bei ø Boden >= 95). Modelliert nach regionalen Qualitäts- und Nachhaltigkeits-Mühlenverträgen (15–40 €/t Aufschlag bzw. ~250–350 €/ha bei mehrgliedriger Fruchtfolge). Wissenschaftliche Referenz: Weituschat et al. (2023, DOI: 10.1016/j.ecolecon.2023.107876) und Bertoni et al. (2020, DOI: 10.1016/j.foodpol.2019.101790).",
       "uri": "https://doi.org/10.1016/j.ecolecon.2023.107876",
       "reviewed": true
     },

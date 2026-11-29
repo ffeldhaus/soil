@@ -2,6 +2,7 @@ import { ChangeDetectorRef, Component, Input, inject } from '@angular/core';
 
 import type {
   ActiveGameRoundBucket,
+  ActiveRoundActivityItem,
   ActiveRoundDistribution,
   FinishedGameLengthSummary,
   SystemStats,
@@ -74,6 +75,8 @@ export class SuperAdminRoundDistributionComponent {
   @Input() stats: SystemStats | null = null;
   @Input() startedCount = 0;
   @Input() rangeLabel = '28T';
+  @Input() rangeStartMs: number | null = null;
+  @Input() rangeEndMs: number | null = null;
 
   selectedSource: RoundDistributionSource = 'all';
   hoveredRound: number | null = null;
@@ -95,7 +98,62 @@ export class SuperAdminRoundDistributionComponent {
     return this.stats?.games?.roundDistribution ?? null;
   }
 
+  private isWithinSelectedRange(item: ActiveRoundActivityItem): boolean {
+    if (this.rangeStartMs === null || this.rangeEndMs === null) {
+      return true;
+    }
+    const lastMs = item.lastActivityMs;
+    if (!Number.isFinite(lastMs) || lastMs <= 0) {
+      return false;
+    }
+    if (lastMs >= this.rangeStartMs && lastMs <= this.rangeEndMs) {
+      return true;
+    }
+    const startedMs = item.startedAtMs;
+    return (
+      typeof startedMs === 'number' &&
+      Number.isFinite(startedMs) &&
+      startedMs > 0 &&
+      startedMs <= this.rangeEndMs &&
+      lastMs >= this.rangeStartMs
+    );
+  }
+
+  private get filteredItems(): ActiveRoundActivityItem[] | null {
+    const items = this.distribution?.items;
+    if (!Array.isArray(items)) return null;
+    return items.filter(
+      (item) =>
+        (this.selectedSource === 'all' || item.source === this.selectedSource) && this.isWithinSelectedRange(item),
+    );
+  }
+
   get filteredBuckets(): ActiveGameRoundBucket[] {
+    const items = this.filteredItems;
+    if (items !== null) {
+      const bucketMap = new Map<string, ActiveGameRoundBucket>();
+      for (const item of items) {
+        if (item.status !== 'in_progress' || item.round < 1 || item.roundLimit < 3) continue;
+        const remaining = Math.max(0, item.remaining);
+        const key = `${item.source}:${item.round}:${item.roundLimit}`;
+        const existing = bucketMap.get(key);
+        if (existing) {
+          existing.count += 1;
+        } else {
+          bucketMap.set(key, {
+            round: item.round,
+            remaining,
+            roundLimit: item.roundLimit,
+            count: 1,
+            source: item.source,
+          });
+        }
+      }
+      return Array.from(bucketMap.values()).sort(
+        (a, b) => a.round - b.round || a.remaining - b.remaining || a.source.localeCompare(b.source),
+      );
+    }
+
     const allBuckets = this.distribution?.buckets ?? [];
     if (this.selectedSource === 'all') {
       return allBuckets;
@@ -104,7 +162,7 @@ export class SuperAdminRoundDistributionComponent {
   }
 
   get maxRound(): number {
-    let highest = 10;
+    let highest = 6;
     for (const bucket of this.filteredBuckets) {
       if (bucket.round > highest) {
         highest = bucket.round;
@@ -118,6 +176,19 @@ export class SuperAdminRoundDistributionComponent {
   }
 
   get finishedSummaries(): FinishedGameLengthSummary[] {
+    const items = this.filteredItems;
+    if (items !== null) {
+      const byLimit = new Map<number, number>();
+      for (const item of items) {
+        if (item.status === 'finished' && item.roundLimit >= 3) {
+          byLimit.set(item.roundLimit, (byLimit.get(item.roundLimit) || 0) + 1);
+        }
+      }
+      return Array.from(byLimit.entries())
+        .map(([roundLimit, count]) => ({ roundLimit, count }))
+        .sort((a, b) => a.roundLimit - b.roundLimit);
+    }
+
     const dist = this.distribution;
     if (!dist) return [];
 

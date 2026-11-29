@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { CURRENT_MECHANICS_VERSION } from '../../mechanics-registry';
 import { TelemetryService } from '../../shared/telemetry.service';
 import { LocalGameService } from './local-game.service';
 
@@ -29,6 +30,7 @@ describe('LocalGameService', () => {
     const state = await service.loadGame(gameId);
     expect(state).toBeDefined();
     expect(state?.game.name).toBe('Test Local');
+    expect(state?.game.mechanicsVersion).toBe(CURRENT_MECHANICS_VERSION);
     expect(state?.playerState.capital).toBe(100000);
   });
 

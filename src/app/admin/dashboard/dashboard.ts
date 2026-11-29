@@ -246,7 +246,7 @@ export class Dashboard implements OnInit, OnDestroy {
   newGameConfig = {
     name: '',
     numPlayers: 4,
-    numRounds: 20,
+    numRounds: 6,
     numAi: 3,
     playerLabel: 'Team',
     aiLevel: 'middle',
@@ -268,6 +268,7 @@ export class Dashboard implements OnInit, OnDestroy {
   }
 
   async startDefaultGame() {
+    if (this.isCreatingGame) return;
     this.newGameConfig.name = this.getRandomName();
     this.newGameConfig.numPlayers = 4;
     this.newGameConfig.numAi = 3;
@@ -494,6 +495,7 @@ export class Dashboard implements OnInit, OnDestroy {
     analyticsEnabled: boolean;
     advisorEnabled: boolean;
   }) {
+    if (this.isCreatingGame) return;
     this.newGameConfig = { ...this.newGameConfig, ...config };
 
     const numHumanPlayers = config.numPlayers - config.numAi;
@@ -523,6 +525,7 @@ export class Dashboard implements OnInit, OnDestroy {
     if (this.isCreatingGame) return;
 
     this.isCreatingGame = true;
+    this.cdr.detectChanges();
     const name = this.newGameConfig.name || this.getRandomName();
     // Prepare config
     const config = {

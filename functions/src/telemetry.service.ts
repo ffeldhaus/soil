@@ -3,6 +3,7 @@ import { Timestamp } from 'firebase-admin/firestore';
 import { checkPublicRateLimit } from './research.service';
 import type {
   ActiveGameRoundBucket,
+  ActiveRoundActivityItem,
   ActiveRoundDistribution,
   FinishedGameLengthSummary,
   TelemetryDailyEntry,
@@ -579,7 +580,7 @@ export async function cleanupExpiredLocalSessions(
   db: admin.firestore.Firestore,
   nowDate: Date = new Date(),
 ): Promise<number> {
-  const cutoffTimestamp = Timestamp.fromMillis(nowDate.getTime() - 30 * 86_400_000);
+  const cutoffTimestamp = Timestamp.fromMillis(nowDate.getTime() - 400 * 86_400_000);
   let deletedCount = 0;
 
   while (true) {
@@ -644,29 +645,60 @@ function incrementRoundBucket(
 
 function recordLocalSessionDoc(
   data: Record<string, unknown>,
+  updatedMs: number | null,
+  createdMs: number | null,
+  within30d: boolean,
   bucketMap: Map<string, ActiveGameRoundBucket>,
   finishedMap: Map<number, number>,
+  items: ActiveRoundActivityItem[],
 ): number {
   const roundLimit = Math.round(Number(data.roundLimit) || 0);
   if (roundLimit < 3) return 0;
 
   const currentRound = Math.round(Number(data.currentRound) || 0);
   const status = typeof data.status === 'string' ? data.status : '';
+  const lastActivityMs = updatedMs ?? createdMs ?? 0;
+
   if (status === 'in_progress' && currentRound >= 1 && currentRound < roundLimit) {
-    incrementRoundBucket(bucketMap, 'local', currentRound, roundLimit);
-    return 1;
+    items.push({
+      round: currentRound,
+      remaining: roundLimit - currentRound,
+      roundLimit,
+      source: 'local',
+      status: 'in_progress',
+      startedAtMs: createdMs,
+      lastActivityMs,
+    });
+    if (within30d) {
+      incrementRoundBucket(bucketMap, 'local', currentRound, roundLimit);
+      return 1;
+    }
+    return 0;
   }
   if (status === 'finished') {
-    finishedMap.set(roundLimit, (finishedMap.get(roundLimit) || 0) + 1);
+    items.push({
+      round: roundLimit,
+      remaining: 0,
+      roundLimit,
+      source: 'local',
+      status: 'finished',
+      startedAtMs: createdMs,
+      lastActivityMs,
+    });
+    if (within30d) {
+      finishedMap.set(roundLimit, (finishedMap.get(roundLimit) || 0) + 1);
+    }
   }
   return 0;
 }
 
 function collectLocalSessionBuckets(
   docs: readonly any[],
-  cutoffMs: number,
+  cutoff400dMs: number,
+  cutoff30dMs: number,
   bucketMap: Map<string, ActiveGameRoundBucket>,
   finishedMap: Map<number, number>,
+  items: ActiveRoundActivityItem[],
 ): { localActiveSessions: number; hasLocalSessionDocs: boolean } {
   let localActiveSessions = 0;
   let hasLocalSessionDocs = false;
@@ -674,36 +706,74 @@ function collectLocalSessionBuckets(
   for (const doc of docs) {
     const data = (doc.data?.() || {}) as Record<string, unknown>;
     const updatedMs = toTimestampMillisOrNull(data.updatedAt);
-    if (updatedMs !== null && updatedMs < cutoffMs) continue;
+    if (updatedMs !== null && updatedMs < cutoff400dMs) continue;
+
+    const createdMs = toTimestampMillisOrNull(data.createdAt);
+    const within30d = updatedMs === null || updatedMs >= cutoff30dMs;
 
     hasLocalSessionDocs = true;
-    localActiveSessions += recordLocalSessionDoc(data, bucketMap, finishedMap);
+    localActiveSessions += recordLocalSessionDoc(data, updatedMs, createdMs, within30d, bucketMap, finishedMap, items);
   }
 
   return { localActiveSessions, hasLocalSessionDocs };
+}
+
+function recordCloudGameDoc(
+  data: Record<string, any>,
+  bucketMap: Map<string, ActiveGameRoundBucket>,
+  finishedMap: Map<number, number>,
+  items: ActiveRoundActivityItem[],
+): number {
+  if (data.deletedAt) return 0;
+
+  const roundLimit = Math.max(3, Math.round(Number(data.settings?.length || data.config?.numRounds) || 6));
+  const currentRound = Math.max(0, Math.round(Number(data.currentRoundNumber) || 0));
+  const status = typeof data.status === 'string' ? data.status : '';
+  const createdMs = toTimestampMillisOrNull(data.createdAt);
+  const updatedMs = toTimestampMillisOrNull(data.updatedAt);
+  const lastActivityMs = updatedMs ?? createdMs ?? 0;
+
+  if (status === 'in_progress' && currentRound >= 1 && currentRound < roundLimit) {
+    incrementRoundBucket(bucketMap, 'cloud', currentRound, roundLimit);
+    items.push({
+      round: currentRound,
+      remaining: roundLimit - currentRound,
+      roundLimit,
+      source: 'cloud',
+      status: 'in_progress',
+      startedAtMs: createdMs,
+      lastActivityMs,
+    });
+    return 1;
+  }
+
+  if (status === 'finished') {
+    finishedMap.set(roundLimit, (finishedMap.get(roundLimit) || 0) + 1);
+    items.push({
+      round: roundLimit,
+      remaining: 0,
+      roundLimit,
+      source: 'cloud',
+      status: 'finished',
+      startedAtMs: createdMs,
+      lastActivityMs,
+    });
+  }
+
+  return 0;
 }
 
 function collectCloudGameBuckets(
   docs: readonly any[],
   bucketMap: Map<string, ActiveGameRoundBucket>,
   finishedMap: Map<number, number>,
+  items: ActiveRoundActivityItem[],
 ): number {
   let cloudActiveInProgress = 0;
 
   for (const doc of docs) {
     const data = (doc.data?.() || {}) as Record<string, any>;
-    if (data.deletedAt) continue;
-
-    const roundLimit = Math.max(3, Math.round(Number(data.settings?.length || data.config?.numRounds) || 10));
-    const currentRound = Math.max(0, Math.round(Number(data.currentRoundNumber) || 0));
-    const status = typeof data.status === 'string' ? data.status : '';
-
-    if (status === 'in_progress' && currentRound >= 1 && currentRound < roundLimit) {
-      incrementRoundBucket(bucketMap, 'cloud', currentRound, roundLimit);
-      cloudActiveInProgress += 1;
-    } else if (status === 'finished') {
-      finishedMap.set(roundLimit, (finishedMap.get(roundLimit) || 0) + 1);
-    }
+    cloudActiveInProgress += recordCloudGameDoc(data, bucketMap, finishedMap, items);
   }
 
   return cloudActiveInProgress;
@@ -713,34 +783,46 @@ export async function aggregateActiveRoundDistribution(
   db: admin.firestore.Firestore,
   nowDate: Date = new Date(),
 ): Promise<ActiveRoundDistribution> {
-  const cutoffMs = nowDate.getTime() - 30 * 86_400_000;
-  const cutoffTimestamp = Timestamp.fromMillis(cutoffMs);
+  const cutoff400dMs = nowDate.getTime() - 400 * 86_400_000;
+  const cutoff30dMs = nowDate.getTime() - 30 * 86_400_000;
+  const cutoffTimestamp = Timestamp.fromMillis(cutoff400dMs);
 
   const localColl = db.collection('telemetry_local_sessions') as any;
-  const localQuery =
+  const localFiltered =
     localColl && typeof localColl.where === 'function'
       ? localColl.where('updatedAt', '>=', cutoffTimestamp)
       : localColl;
+  const localQuery =
+    localFiltered && typeof localFiltered.select === 'function'
+      ? localFiltered.select('currentRound', 'roundLimit', 'status', 'createdAt', 'updatedAt')
+      : localFiltered;
   const localPromise =
     localQuery && typeof localQuery.get === 'function' ? localQuery.get() : Promise.resolve({ docs: [] });
 
   const gamesColl = db.collection('games') as any;
+  const gamesQuery =
+    gamesColl && typeof gamesColl.select === 'function'
+      ? gamesColl.select('status', 'currentRoundNumber', 'settings', 'config', 'createdAt', 'updatedAt', 'deletedAt')
+      : gamesColl;
   const gamesPromise =
-    gamesColl && typeof gamesColl.get === 'function' ? gamesColl.get() : Promise.resolve({ docs: [] });
+    gamesQuery && typeof gamesQuery.get === 'function' ? gamesQuery.get() : Promise.resolve({ docs: [] });
 
   const [localSnap, gamesSnap] = await Promise.all([localPromise, gamesPromise]);
 
   const bucketMap = new Map<string, ActiveGameRoundBucket>();
   const localFinishedMap = new Map<number, number>();
   const cloudFinishedMap = new Map<number, number>();
+  const items: ActiveRoundActivityItem[] = [];
 
   const { localActiveSessions, hasLocalSessionDocs } = collectLocalSessionBuckets(
     localSnap?.docs || [],
-    cutoffMs,
+    cutoff400dMs,
+    cutoff30dMs,
     bucketMap,
     localFinishedMap,
+    items,
   );
-  const cloudActiveInProgress = collectCloudGameBuckets(gamesSnap?.docs || [], bucketMap, cloudFinishedMap);
+  const cloudActiveInProgress = collectCloudGameBuckets(gamesSnap?.docs || [], bucketMap, cloudFinishedMap, items);
 
   const buckets = Array.from(bucketMap.values()).sort(
     (a, b) => a.round - b.round || a.remaining - b.remaining || a.source.localeCompare(b.source),
@@ -753,5 +835,6 @@ export async function aggregateActiveRoundDistribution(
     hasLocalSessionDocs,
     localFinished30dByLength: mapFinishedCountsToSortedList(localFinishedMap),
     cloudFinishedByLength: mapFinishedCountsToSortedList(cloudFinishedMap),
+    items,
   };
 }

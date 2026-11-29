@@ -28,6 +28,7 @@ export class RoundSettingsModal {
   @Input() previousRound?: Round;
   @Input() advisorEnabled = true;
   @Input() difficulty: 'easy' | 'normal' | 'hard' = 'normal';
+  @Input() totalRounds = GAME_CONSTANTS.DEFAULT_ROUNDS;
   @Input() settings: RoundSettings = {
     machines: 0,
     organic: false,
@@ -58,7 +59,9 @@ export class RoundSettingsModal {
 
   get machineInvestmentCost(): number {
     const level = Math.max(0, Math.min(4, this.settings.machines || 0));
-    return GAME_CONSTANTS.MACHINE_FACTORS.INVESTMENT_COST[level] ?? 0;
+    const rounds = Math.max(1, this.totalRounds || GAME_CONSTANTS.DEFAULT_ROUNDS);
+    const scale = Math.min(1, rounds / GAME_CONSTANTS.DEFAULT_ROUNDS);
+    return Math.round((GAME_CONSTANTS.MACHINE_FACTORS.INVESTMENT_COST[level] ?? 0) * scale);
   }
 
   get machineMaintenanceCost(): number {
@@ -97,6 +100,13 @@ export class RoundSettingsModal {
       'settings.confirm': 'Einstellungen bestätigen',
     };
     return translations[key] || key;
+  }
+
+  onOrganicChange(enabled: boolean) {
+    if (enabled) {
+      this.settings.fertilizer = false;
+      this.settings.pesticide = false;
+    }
   }
 
   submit() {

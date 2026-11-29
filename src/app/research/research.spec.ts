@@ -23,6 +23,7 @@ describe('ResearchComponent', () => {
           hostUid: 'anonymized',
           status: 'finished',
           sourceType: 'local',
+          mechanicsVersion: 3,
           currentRoundNumber: 8,
           config: { numPlayers: 1, numRounds: 8, numAi: 0 },
           settings: { length: 8, difficulty: 'normal', playerLabel: 'Team' },
@@ -72,6 +73,7 @@ describe('ResearchComponent', () => {
           hostUid: 'anonymized',
           status: 'finished',
           sourceType: 'cloud',
+          mechanicsVersion: 2,
           currentRoundNumber: 10,
           config: { numPlayers: 2, numRounds: 10, numAi: 0 },
           settings: { length: 10, difficulty: 'hard', playerLabel: 'Team' },
@@ -112,6 +114,7 @@ describe('ResearchComponent', () => {
         },
         difficultyBreakdown: { easy: 0, normal: 1, hard: 1 },
         sourceBreakdown: { local: 1, cloud: 1 },
+        versionBreakdown: { v3: 1, v2: 1 },
       },
       latestInsight: {
         strategies: [
@@ -155,12 +158,13 @@ describe('ResearchComponent', () => {
       difficulty: undefined,
       sourceType: undefined,
       organicOnly: undefined,
+      mechanicsVersion: undefined,
     });
     expect(component.researchGames.length).toBe(2);
     expect(component.summary?.totalGames).toBe(2);
   });
 
-  it('should render summary metrics, strategy clusters, games table, and API/MCP documentation', () => {
+  it('should render summary metrics, strategy clusters, games table, mechanics spec, and API/MCP documentation', () => {
     const el: HTMLElement = fixture.nativeElement;
     expect(el.querySelector('[data-testid="research-heading"]')?.textContent).toContain('Offene Forschungsdaten');
     expect(el.querySelector('[data-testid="metric-total-games"]')?.textContent?.trim()).toBe('2');
@@ -169,8 +173,19 @@ describe('ResearchComponent', () => {
       'Regenerative Fruchtfolge',
     );
     expect(el.querySelector('[data-testid="research-games-table"]')).toBeTruthy();
+    const versionBadges = Array.from(el.querySelectorAll('[data-testid="game-mechanics-version"]')).map((node) =>
+      node.textContent?.trim(),
+    );
+    expect(versionBadges).toEqual(['v3', 'v2']);
+    expect(el.querySelector('[data-testid="research-mechanics-section"]')?.textContent).toContain(
+      'Spielmechanik-Spezifikation & Versionsvergleich',
+    );
+    expect(el.querySelector('[data-testid="mechanics-diff-identical"]')?.textContent).toContain('v3 ↔ v3');
     expect(el.querySelector('[data-testid="research-api-mcp-section"]')?.textContent).toContain(
       'get_research_game_trajectory',
+    );
+    expect(el.querySelector('[data-testid="research-api-mcp-section"]')?.textContent).toContain(
+      'compare_mechanics_versions',
     );
     expect(component.apiEndpoint).toBe('https://soil.app/api/research');
     expect(component.mcpEndpoint).toBe('https://soil.app/api/mcp');
@@ -182,16 +197,18 @@ describe('ResearchComponent', () => {
     );
   });
 
-  it('should pass filter criteria when filters change', async () => {
+  it('should pass filter criteria including mechanicsVersion when filters change', async () => {
     component.filterDifficulty = 'normal';
     component.filterSourceType = 'local';
     component.filterOrganicOnly = true;
+    component.filterMechanicsVersion = '3';
     await component.loadDataset();
 
     expect(getResearchGamesSpy).toHaveBeenLastCalledWith(1, 50, {
       difficulty: 'normal',
       sourceType: 'local',
       organicOnly: true,
+      mechanicsVersion: 3,
     });
   });
 
@@ -208,11 +225,11 @@ describe('ResearchComponent', () => {
     });
   });
 
-  it('should build valid CSV string for anonymized games without PII', () => {
+  it('should build valid CSV string for anonymized games with mechanicsVersion and without PII', () => {
     const csv = component.buildCsvString(component.researchGames);
     const lines = csv.split('\n');
     expect(lines.length).toBe(2); // Header + 1 round row
-    expect(lines[0]).toContain('gameId,sourceType,difficulty,totalRounds,playerUid,displayName');
-    expect(lines[1]).toContain('research_local-1,local,normal,8,player-research_local-1-1,Team 1');
+    expect(lines[0]).toContain('gameId,mechanicsVersion,sourceType,difficulty,totalRounds,playerUid,displayName');
+    expect(lines[1]).toContain('research_local-1,3,local,normal,8,player-research_local-1-1,Team 1');
   });
 });

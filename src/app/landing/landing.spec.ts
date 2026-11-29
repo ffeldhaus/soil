@@ -64,7 +64,7 @@ describe('Landing', () => {
       expect.stringContaining('Hof '),
       expect.objectContaining({
         numPlayers: 4,
-        numRounds: 10,
+        numRounds: 6,
         numAi: 3,
         difficulty: 'normal',
       }),

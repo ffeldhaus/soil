@@ -1,0 +1,1 @@
+../../src/app/mechanics-registry.ts

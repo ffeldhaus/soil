@@ -259,6 +259,7 @@
   }
 
   <button
+    type="button"
     (click)="onSubmit()"
     [disabled]="isCreatingGame || !newGameConfig.name || !newGameConfig.playerLabel"
     data-testid="create-game-submit"

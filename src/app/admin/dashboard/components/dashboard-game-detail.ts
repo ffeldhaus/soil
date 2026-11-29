@@ -91,7 +91,7 @@ export class DashboardGameDetailComponent implements OnInit {
   }
 
   getRounds(): number[] {
-    const count = this.game.config?.numRounds || 10;
+    const count = this.game.config?.numRounds || 6;
     return Array.from({ length: count }, (_, i) => i + 1);
   }
 

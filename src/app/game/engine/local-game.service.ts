@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, take } from 'rxjs';
 import { AuthService } from '../../auth/auth.service';
 import { GAME_CONSTANTS } from '../../game-constants';
+import { CURRENT_MECHANICS_VERSION } from '../../mechanics-registry';
 import { getQuickGameRoundEventName, TelemetryService } from '../../shared/telemetry.service';
 import type { Game, PlayerState, Round, RoundDecision, WeatherType } from '../../types';
 import { AiAgent } from './ai-agent';
@@ -139,6 +140,7 @@ export class LocalGameService {
       config: isTestEnv ? { ...enrichedConfig, isTest: true } : enrichedConfig,
       players: players,
       playerSecrets: playerSecrets,
+      mechanicsVersion: CURRENT_MECHANICS_VERSION,
       createdAt: new Date(),
       updatedAt: new Date(),
       deletedAt: null,

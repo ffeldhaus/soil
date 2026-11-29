@@ -16,9 +16,15 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { GameEngine } from '../game/engine/game-engine';
 import { GameService } from '../game/game.service';
 import { GAME_CONSTANTS } from '../game-constants';
+import {
+  CURRENT_MECHANICS_VERSION,
+  compareMechanicsVersions,
+  getMechanicsSpec,
+  listMechanicsVersions,
+} from '../mechanics-registry';
 import { BackButtonComponent } from '../shared/back-button/back-button';
 import { TelemetryService } from '../shared/telemetry.service';
-import type { Game, PlayerState, PublicResearchInsight, PublicResearchSummary } from '../types';
+import type { Game, MechanicsDiffResult, PlayerState, PublicResearchInsight, PublicResearchSummary } from '../types';
 
 export interface CropShareRow {
   key: string;
@@ -50,6 +56,7 @@ export class ResearchComponent implements OnInit, AfterViewInit {
   filterDifficulty: '' | 'easy' | 'normal' | 'hard' = '';
   filterSourceType: '' | 'local' | 'cloud' = '';
   filterOrganicOnly = false;
+  filterMechanicsVersion = '';
 
   researchGames: Game[] = [];
   totalGames = 0;
@@ -61,6 +68,40 @@ export class ResearchComponent implements OnInit, AfterViewInit {
 
   readonly apiEndpoint = 'https://soil.app/api/research';
   readonly mcpEndpoint = 'https://soil.app/api/mcp';
+
+  readonly currentMechanicsVersion = CURRENT_MECHANICS_VERSION;
+  readonly mechanicsOverview = listMechanicsVersions();
+  readonly currentMechanicsSpec = getMechanicsSpec(CURRENT_MECHANICS_VERSION)!;
+  readonly fullSpecVersions = this.mechanicsOverview.versions.filter((v) => v.hasFullSpec);
+  compareFromVersion = CURRENT_MECHANICS_VERSION;
+  compareToVersion = CURRENT_MECHANICS_VERSION;
+
+  readonly mechanicsSummaryRows = [
+    {
+      label: 'Betrieb & Zeitskalierung',
+      value: `${this.currentMechanicsSpec.scaling.parcelsPerFarm} Parzellen · ${this.currentMechanicsSpec.scaling.startingCapital.toLocaleString('de-DE')} € Startkapital · Referenz ${this.currentMechanicsSpec.scaling.defaultRounds} Runden`,
+    },
+    {
+      label: 'Boden & Nährstoffe',
+      value: `Boden 0–300 (Start 100) · Nährstoffe 0–${GAME_CONSTANTS.NUTRITION.MAX} (Start 100) · Boden- & Nährstoffwirkung max. 1,2×`,
+    },
+    {
+      label: 'Bio-Landbau & Ertrag',
+      value: `Bio-Ertragsfaktor ${this.currentMechanicsSpec.constants.organicYieldFactor}× · Bio-Prämie ${GAME_CONSTANTS.SUBSIDIES.BIO} €/Parzelle · Kontrollgebühr ${GAME_CONSTANTS.EXPENSES.RUNNING.ORGANIC_CONTROL.toLocaleString('de-DE')} €/Jahr`,
+    },
+    {
+      label: 'Förderung & Verträge',
+      value: `Basis ${GAME_CONSTANTS.SUBSIDIES.BASE} €/Parzelle · Blühstreifen ${GAME_CONSTANTS.SUBSIDIES.GREEN_STRIP.toLocaleString('de-DE')} € (max. ${GAME_CONSTANTS.SUBSIDIES.GREEN_STRIP_MAX_PARCELS}) · ${this.currentMechanicsSpec.contracts.length} Regionalverträge`,
+    },
+    {
+      label: 'Wetter & Schädlinge',
+      value: `Runden 1–2 ruhig · Ab Runde 3 sechs Wetterlagen & ${Object.keys(GAME_CONSTANTS.VERMIN_EFFECTS).length} Schädlinge mit Diversitäts-Skalierung`,
+    },
+    {
+      label: 'Zukunftsfähigkeit & Insolvenz',
+      value: 'Score aus Kapital- & Bodenpunkten × Tragfähigkeitsfaktoren · Insolvenz < -50.000 € (Standard/Profi)',
+    },
+  ];
 
   readonly mcpConfigJson = JSON.stringify(
     {
@@ -77,14 +118,14 @@ export class ResearchComponent implements OnInit, AfterViewInit {
   readonly mcpTools = [
     {
       name: 'get_research_summary',
-      args: 'difficulty?, sourceType?, organicOnly?',
+      args: 'difficulty?, sourceType?, organicOnly?, mechanicsVersion?',
       description:
-        'Aggregierte Kennzahlen, Anbauverteilung, Betriebsmittelquoten und aktuelle empirische Strategie-Cluster.',
+        'Aggregierte Kennzahlen, Versionsverteilung, Anbauverteilung, Betriebsmittelquoten und empirische Strategie-Cluster.',
     },
     {
       name: 'list_research_games',
-      args: 'limit?, offset?, difficulty?, sourceType?, organicOnly?',
-      description: 'Paginierte Liste anonymisierter abgeschlossener Spiele inklusive Team-Ergebnissen.',
+      args: 'limit?, offset?, difficulty?, sourceType?, organicOnly?, mechanicsVersion?',
+      description: 'Paginierte Liste anonymisierter abgeschlossener Spiele inklusive Team-Ergebnissen und Version.',
     },
     {
       name: 'get_research_game_trajectory',
@@ -96,6 +137,23 @@ export class ResearchComponent implements OnInit, AfterViewInit {
       name: 'get_game_constants_and_sources',
       args: 'section? ("all" | "crops" | "soil" | "nutrition" | "weather" | "vermin" | "contracts")',
       description: 'Wissenschaftlich hinterlegte Simulationsparameter und agronomische Modellkonstanten von SOIL.',
+    },
+    {
+      name: 'list_mechanics_versions',
+      args: 'keine',
+      description: 'Übersicht aller Spielmechanik-Hauptversionen, Spezifikationsstatus und Versions-Changelog.',
+    },
+    {
+      name: 'get_mechanics_spec',
+      args: 'version? (Standard: aktuelle Version)',
+      description:
+        'Vollständige deklarative Spezifikation (Skalierung, Konstanten, Verträge und 12 Regel-Teilsysteme) einer Version.',
+    },
+    {
+      name: 'compare_mechanics_versions',
+      args: 'fromVersion, toVersion (erforderlich)',
+      description:
+        'Programmatischer Diff zweier Spielmechanik-Versionen inklusive numerischer Deltas, Prozentänderungen und Changelog.',
     },
   ];
 
@@ -138,10 +196,12 @@ export class ResearchComponent implements OnInit, AfterViewInit {
     this.cdr.detectChanges();
 
     try {
+      const parsedVersion = this.filterMechanicsVersion ? Number(this.filterMechanicsVersion) : undefined;
       const res = await this.gameService.getResearchGames(1, 50, {
         difficulty: this.filterDifficulty || undefined,
         sourceType: this.filterSourceType || undefined,
         organicOnly: this.filterOrganicOnly || undefined,
+        mechanicsVersion: parsedVersion && Number.isInteger(parsedVersion) ? parsedVersion : undefined,
       });
 
       this.researchGames = res.games || [];
@@ -168,7 +228,67 @@ export class ResearchComponent implements OnInit, AfterViewInit {
     this.filterDifficulty = '';
     this.filterSourceType = '';
     this.filterOrganicOnly = false;
+    this.filterMechanicsVersion = '';
     this.loadDataset();
+  }
+
+  get availableFilterVersions(): number[] {
+    const set = new Set<number>(this.mechanicsOverview.versions.map((v) => v.version));
+    for (const key of Object.keys(this.summary?.versionBreakdown || {})) {
+      const parsed = Number(key.replace(/^v/i, ''));
+      if (Number.isInteger(parsed) && parsed >= 1) {
+        set.add(parsed);
+      }
+    }
+    return Array.from(set).sort((a, b) => b - a);
+  }
+
+  get mechanicsDiff(): MechanicsDiffResult | null {
+    return compareMechanicsVersions(Number(this.compareFromVersion), Number(this.compareToVersion));
+  }
+
+  get mechanicsDiffCurlSnippet(): string {
+    return `curl -s "${this.apiEndpoint}?resource=mechanics-diff&from=${this.compareFromVersion}&to=${this.compareToVersion}"`;
+  }
+
+  get mechanicsDiffMcpSnippet(): string {
+    return JSON.stringify(
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'compare_mechanics_versions',
+          arguments: {
+            fromVersion: Number(this.compareFromVersion),
+            toVersion: Number(this.compareToVersion),
+          },
+        },
+      },
+      null,
+      2,
+    );
+  }
+
+  getGameMechanicsVersion(game: Game): number {
+    return game.mechanicsVersion || CURRENT_MECHANICS_VERSION;
+  }
+
+  downloadMechanicsSpec() {
+    this.telemetry.trackEvent('research_export');
+    this.triggerDownload(
+      JSON.stringify(this.currentMechanicsSpec, null, 2),
+      `soil-mechanics-v${this.currentMechanicsVersion}.json`,
+      'application/json',
+    );
+  }
+
+  formatDiffValue(val: unknown): string {
+    if (val === undefined) return '—';
+    if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') {
+      return String(val);
+    }
+    return JSON.stringify(val);
   }
 
   get cropShareRows(): CropShareRow[] {
@@ -272,6 +392,7 @@ export class ResearchComponent implements OnInit, AfterViewInit {
         difficulty: this.filterDifficulty || 'all',
         sourceType: this.filterSourceType || 'all',
         organicOnly: this.filterOrganicOnly,
+        mechanicsVersion: this.filterMechanicsVersion ? Number(this.filterMechanicsVersion) : 'all',
       },
       summary: this.summary,
       latestInsight: this.latestInsight,
@@ -346,6 +467,7 @@ export class ResearchComponent implements OnInit, AfterViewInit {
     const vermin = Array.isArray(h?.result?.events?.vermin) ? h.result.events.vermin.join(';') : '';
     const row = [
       game.id,
+      this.getGameMechanicsVersion(game),
       sourceType,
       difficulty,
       game.currentRoundNumber,
@@ -385,6 +507,7 @@ export class ResearchComponent implements OnInit, AfterViewInit {
   buildCsvString(games: Game[]): string {
     const columns = [
       'gameId',
+      'mechanicsVersion',
       'sourceType',
       'difficulty',
       'totalRounds',
@@ -510,6 +633,7 @@ export class ResearchComponent implements OnInit, AfterViewInit {
     });
 
     let totalRounds = 0;
+    const versionBreakdown: Record<string, number> = {};
     const stats = {
       totalHumans: 0,
       totalAi: 0,
@@ -527,6 +651,8 @@ export class ResearchComponent implements OnInit, AfterViewInit {
 
     for (const g of games) {
       totalRounds += Number(g.currentRoundNumber || 0);
+      const vKey = `v${this.getGameMechanicsVersion(g)}`;
+      versionBreakdown[vKey] = (versionBreakdown[vKey] || 0) + 1;
       for (const p of Object.values(g.players || {})) {
         this.accumulateFallbackPlayer(p, stats, cropCounts);
       }
@@ -555,6 +681,7 @@ export class ResearchComponent implements OnInit, AfterViewInit {
       cropShares,
       difficultyBreakdown: { easy: 0, normal: games.length, hard: 0 },
       sourceBreakdown: { local: games.length, cloud: 0 },
+      versionBreakdown,
     };
   }
 }

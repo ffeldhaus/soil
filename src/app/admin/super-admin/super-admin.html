@@ -74,28 +74,28 @@
               }
             </div>
           </div>
-          <div class="bg-gray-950 rounded-lg px-3 py-1.5 border border-gray-800 min-w-0">
+          <div data-testid="superadmin-kpi-admins" class="bg-gray-950 rounded-lg px-3 py-1.5 border border-gray-800 min-w-0">
             <div class="text-[10px] sm:text-[11px] uppercase tracking-normal sm:tracking-wider text-gray-400 font-medium truncate">
               Lehrkräfte
             </div>
             <div class="text-base font-bold font-mono tabular-nums text-white">
-              {{ stats ? stats.users.admins : '–' }}
+              {{ stats ? usersCount : '–' }}
             </div>
           </div>
-          <div class="bg-gray-950 rounded-lg px-3 py-1.5 border border-gray-800 min-w-0">
+          <div data-testid="superadmin-kpi-research" class="bg-gray-950 rounded-lg px-3 py-1.5 border border-gray-800 min-w-0">
             <div class="text-[10px] sm:text-[11px] uppercase tracking-normal sm:tracking-wider text-gray-400 font-medium truncate">
               Forschungsdatensätze
             </div>
             <div class="text-base font-bold font-mono tabular-nums text-white">
-              {{ stats ? researchGames.length : '–' }}
+              {{ stats ? researchCount : '–' }}
             </div>
           </div>
-          <div class="bg-gray-950 rounded-lg px-3 py-1.5 border border-gray-800 min-w-0">
+          <div data-testid="superadmin-kpi-feedback" class="bg-gray-950 rounded-lg px-3 py-1.5 border border-gray-800 min-w-0">
             <div class="text-[10px] sm:text-[11px] uppercase tracking-normal sm:tracking-wider text-gray-400 font-medium truncate">
               Feedback
             </div>
             <div class="text-base font-bold font-mono tabular-nums text-white">
-              {{ stats ? feedback.length : '–' }}
+              {{ stats ? feedbackCount : '–' }}
             </div>
           </div>
           <div class="bg-gray-950 rounded-lg px-3 py-1.5 border border-gray-800 col-span-2 sm:col-span-1 min-w-0">
@@ -162,7 +162,7 @@
                 <progress aria-label="Systemdaten werden geladen" class="soil-spinner"></progress>
                 <div>
                   <div class="text-sm font-semibold text-gray-200">{{ t('superadmin.loading') }}</div>
-                  <div class="text-xs text-gray-400">Zeitreihen, Konten und Forschungsdaten werden abgerufen</div>
+                  <div class="text-xs text-gray-400">Zeitreihen und System-Kennzahlen werden abgerufen</div>
                 </div>
               </div>
               <div class="hidden sm:flex gap-1.5" aria-hidden="true">
@@ -217,26 +217,37 @@
             (beforematch)="selectTab('users')"
           >
             <div>
-              <app-super-admin-users
-                class="block"
-                [stats]="stats"
-                [admins]="admins"
-                [selectedAdmin]="selectedAdmin"
-                [adminGames]="adminGames"
-                [isLoadingGames]="isLoadingGames"
-                [evaluatingPlayers]="evaluatingPlayers"
-                [systemInsights]="systemInsights"
-                [isAnalyzing]="isAnalyzing"
-                (viewGames)="viewGames($event)"
-                (closeAdminGames)="selectedAdmin = null"
-                (setQuota)="setQuota($event)"
-                (banAdmin)="banAdmin($event)"
-                (deleteAdmin)="deleteAdmin($event)"
-                (deleteGame)="deleteGame($event)"
-                (evaluatePlayer)="evaluatePlayer($event.game, $event.player)"
-                (viewAsPlayer)="viewAsPlayer($event.gameId, $event.playerUid)"
-                (analyzeSystem)="analyzeSystem()"
-              ></app-super-admin-users>
+              @if (isLoadingUsers && !loadedTabs.has('users')) {
+                <div
+                  data-testid="superadmin-users-loading"
+                  aria-busy="true"
+                  class="bg-gray-900 rounded-xl border border-gray-800 px-5 py-8 flex items-center justify-center gap-3 text-sm text-gray-300 portrait:rounded-none portrait:border-x-0"
+                >
+                  <progress aria-label="Lehrkräfte und Systemdaten werden geladen" class="soil-spinner"></progress>
+                  <span>Lehrkräfte und Systemdaten werden geladen …</span>
+                </div>
+              } @else {
+                <app-super-admin-users
+                  class="block"
+                  [stats]="stats"
+                  [admins]="admins"
+                  [selectedAdmin]="selectedAdmin"
+                  [adminGames]="adminGames"
+                  [isLoadingGames]="isLoadingGames"
+                  [evaluatingPlayers]="evaluatingPlayers"
+                  [systemInsights]="systemInsights"
+                  [isAnalyzing]="isAnalyzing"
+                  (viewGames)="viewGames($event)"
+                  (closeAdminGames)="selectedAdmin = null"
+                  (setQuota)="setQuota($event)"
+                  (banAdmin)="banAdmin($event)"
+                  (deleteAdmin)="deleteAdmin($event)"
+                  (deleteGame)="deleteGame($event)"
+                  (evaluatePlayer)="evaluatePlayer($event.game, $event.player)"
+                  (viewAsPlayer)="viewAsPlayer($event.gameId, $event.playerUid)"
+                  (analyzeSystem)="analyzeSystem()"
+                ></app-super-admin-users>
+              }
             </div>
           </div>
 
@@ -248,13 +259,24 @@
             (beforematch)="selectTab('research')"
           >
             <div>
-              <app-super-admin-research
-                class="block"
-                [researchGames]="researchGames"
-                [expandedGames]="expandedGames"
-                (toggleGameExpansion)="toggleGameExpansion($event)"
-                (viewAsPlayer)="viewAsPlayer($event.gameId, $event.playerUid)"
-              ></app-super-admin-research>
+              @if (isLoadingResearchGames && !loadedTabs.has('research')) {
+                <div
+                  data-testid="superadmin-research-loading"
+                  aria-busy="true"
+                  class="bg-gray-900 rounded-xl border border-gray-800 px-5 py-8 flex items-center justify-center gap-3 text-sm text-gray-300 portrait:rounded-none portrait:border-x-0"
+                >
+                  <progress aria-label="Forschungsdatensätze werden geladen" class="soil-spinner"></progress>
+                  <span>Forschungsdatensätze werden geladen …</span>
+                </div>
+              } @else {
+                <app-super-admin-research
+                  class="block"
+                  [researchGames]="researchGames"
+                  [expandedGames]="expandedGames"
+                  (toggleGameExpansion)="toggleGameExpansion($event)"
+                  (viewAsPlayer)="viewAsPlayer($event.gameId, $event.playerUid)"
+                ></app-super-admin-research>
+              }
             </div>
           </div>
 
@@ -266,11 +288,22 @@
             (beforematch)="selectTab('feedback')"
           >
             <div>
-              <app-super-admin-feedback
-                class="block"
-                [feedback]="feedback"
-                (manageFeedback)="initiateFeedbackAction($event.item, $event.action)"
-              ></app-super-admin-feedback>
+              @if (isLoadingFeedback && !loadedTabs.has('feedback')) {
+                <div
+                  data-testid="superadmin-feedback-loading"
+                  aria-busy="true"
+                  class="bg-gray-900 rounded-xl border border-gray-800 px-5 py-8 flex items-center justify-center gap-3 text-sm text-gray-300 portrait:rounded-none portrait:border-x-0"
+                >
+                  <progress aria-label="Feedback wird geladen" class="soil-spinner"></progress>
+                  <span>Feedback wird geladen …</span>
+                </div>
+              } @else {
+                <app-super-admin-feedback
+                  class="block"
+                  [feedback]="feedback"
+                  (manageFeedback)="initiateFeedbackAction($event.item, $event.action)"
+                ></app-super-admin-feedback>
+              }
             </div>
           </div>
         </div>

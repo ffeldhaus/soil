@@ -22,7 +22,7 @@ export class Landing {
 
   challengeSeed: string | null = null;
   challengeDifficulty: 'easy' | 'normal' | 'hard' = 'normal';
-  challengeRounds = 10;
+  challengeRounds = 6;
   challengeTargetScore?: number;
   challengeTargetName?: string;
 
@@ -34,7 +34,7 @@ export class Landing {
       this.challengeDifficulty = diff === 'easy' || diff === 'normal' || diff === 'hard' ? diff : 'normal';
       const parsedRounds = parseInt(params.rounds, 10);
       this.challengeRounds =
-        Number.isFinite(parsedRounds) && parsedRounds >= 3 && parsedRounds <= 30 ? parsedRounds : 10;
+        Number.isFinite(parsedRounds) && parsedRounds >= 3 && parsedRounds <= 30 ? parsedRounds : 6;
       const parsedTargetScore = parseInt(params.targetScore, 10);
       this.challengeTargetScore = Number.isFinite(parsedTargetScore) ? parsedTargetScore : undefined;
       this.challengeTargetName =
@@ -57,7 +57,7 @@ export class Landing {
     try {
       const result = await this.gameService.createGame(`Hof ${new Date().toLocaleDateString('de-DE')}`, {
         numPlayers: 4,
-        numRounds: this.challengeSeed ? this.challengeRounds : 10,
+        numRounds: this.challengeSeed ? this.challengeRounds : 6,
         numAi: 3,
         aiLevel: 'middle',
         difficulty: this.challengeSeed ? this.challengeDifficulty : 'normal',

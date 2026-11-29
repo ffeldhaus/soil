@@ -20,12 +20,14 @@ import {
 } from './digest-feedback.helpers';
 import { GameEngine } from './game-engine';
 import { mailService } from './mail.service';
+import { CURRENT_MECHANICS_VERSION, resolveMechanicsVersion } from './mechanics-registry';
 import {
   buildPublicResearchDataset,
   checkPublicRateLimit,
   handleResearchApiHttpRequest,
   handleResearchMcpHttpRequest,
   sanitizeResearchGameForPublic,
+  toIsoString,
 } from './research.service';
 import {
   aggregateActiveRoundDistribution,
@@ -283,11 +285,17 @@ export async function executeMigrateLocalGame(
 
     const uidMap = buildMigratedUidMap(game, uid, targetGameId);
     const newPlayers = buildMigratedPlayers(game, uidMap, uid);
+    const migratedCreatedAtIso = game.createdAt ? toIsoString(game.createdAt) : undefined;
+    const mechanicsVersion = resolveMechanicsVersion(
+      game.mechanicsVersion ?? existingData?.mechanicsVersion,
+      migratedCreatedAtIso,
+    );
     const gameUpdate: any = {
       ...game,
       id: targetGameId,
       hostUid: uid,
       players: newPlayers,
+      mechanicsVersion,
       updatedAt: Timestamp.now(),
       migratedFrom: oldGameId,
       status: game.status || 'in_progress',
@@ -495,12 +503,15 @@ function buildResearchGameDoc(
     typeof game.createdAt === 'string'
       ? Timestamp.fromDate(new Date(game.createdAt))
       : game.createdAt || Timestamp.now();
+  const createdAtIso = game.createdAt ? toIsoString(game.createdAt) : undefined;
+  const mechanicsVersion = resolveMechanicsVersion(game.mechanicsVersion, createdAtIso);
 
   return {
     id: targetGameId,
     name: 'Anonymized Game',
     status: String(game.status || 'finished'),
     currentRoundNumber: Math.min(100, Number(game.currentRoundNumber || 0)),
+    mechanicsVersion,
     settings: {
       length: Math.min(100, Number(game.settings?.length || GAME_CONSTANTS.DEFAULT_ROUNDS)),
       difficulty: String(game.settings?.difficulty || 'normal'),
@@ -1035,13 +1046,16 @@ export async function internalGetResearchGames(request: { data?: any; auth?: any
     throw new HttpsError('resource-exhausted', 'Rate limit exceeded. Please try again in a minute.');
   }
 
-  const { page = 1, pageSize = 20, difficulty, sourceType, organicOnly } = request.data || {};
+  const { page = 1, pageSize = 20, difficulty, sourceType, organicOnly, mechanicsVersion } = request.data || {};
+  const parsedVersion = mechanicsVersion !== undefined ? Number(mechanicsVersion) : NaN;
+  const validMechanicsVersion = Number.isInteger(parsedVersion) && parsedVersion >= 1 ? parsedVersion : undefined;
   return await buildPublicResearchDataset(db, {
     page: Number(page || 1),
     pageSize: Number(pageSize || 20),
     difficulty,
     sourceType,
     organicOnly: !!organicOnly,
+    mechanicsVersion: validMechanicsVersion,
   });
 }
 
@@ -1787,6 +1801,7 @@ export const createGame = onCall(async (request) => {
     isTest: isTestEmail(request.auth.token.email) || !!config?.isTest || !!request.data?.isTest,
     status: 'waiting',
     currentRoundNumber: 0,
+    mechanicsVersion: CURRENT_MECHANICS_VERSION,
     settings,
     config,
     playerSecrets,
@@ -2023,19 +2038,32 @@ export const getSystemStats = onCall(async (request) => {
 
   if (!isSuper) throw new HttpsError('permission-denied', 'System-Administratoren only');
 
-  // Aggregations
+  // Aggregations (single parallel fan-out across counts, telemetry, and round distribution)
   const gamesColl = db.collection('games');
   const usersColl = db.collection('users');
+  const researchColl = db.collection('research_games');
+  const feedbackColl = db.collection('feedback');
 
-  const totalGamesSnap = await gamesColl.count().get();
-  const deletedGamesSnap = await gamesColl.where('deletedAt', '!=', null).count().get();
-
-  // For users, we want specific role counts
-  const totalUsersSnap = await usersColl.count().get();
-  const adminUsersSnap = await usersColl.where('role', 'in', ['admin', 'superadmin']).count().get();
-  const rejectedUsersSnap = await usersColl.where('role', '==', 'rejected').count().get();
-  const bannedUsersSnap = await usersColl.where('role', '==', 'banned').count().get();
-  const [telemetry, roundDistribution] = await Promise.all([
+  const [
+    totalGamesSnap,
+    deletedGamesSnap,
+    totalUsersSnap,
+    adminUsersSnap,
+    rejectedUsersSnap,
+    bannedUsersSnap,
+    researchGamesCountSnap,
+    feedbackCountSnap,
+    telemetry,
+    roundDistribution,
+  ] = await Promise.all([
+    gamesColl.count().get(),
+    gamesColl.where('deletedAt', '!=', null).count().get(),
+    usersColl.count().get(),
+    usersColl.where('role', 'in', ['admin', 'superadmin']).count().get(),
+    usersColl.where('role', '==', 'rejected').count().get(),
+    usersColl.where('role', '==', 'banned').count().get(),
+    researchColl.count().get(),
+    feedbackColl.count().get(),
     aggregateTelemetryStats(db),
     aggregateActiveRoundDistribution(db),
   ]);
@@ -2057,6 +2085,12 @@ export const getSystemStats = onCall(async (request) => {
       admins: adminUsersSnap.data().count,
       rejected: rejectedUsersSnap.data().count,
       banned: bannedUsersSnap.data().count,
+    },
+    research: {
+      total: researchGamesCountSnap.data().count,
+    },
+    feedback: {
+      total: feedbackCountSnap.data().count,
     },
     telemetry,
   };

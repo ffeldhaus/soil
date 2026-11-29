@@ -31,6 +31,10 @@ Core invariants for `soil` (Angular 21 + Tailwind CSS v4 + Capacitor 8 iOS/Andro
 - **Dual `GameEngine` & `AiAgent` Parity**:
   - `GameEngine` and `AiAgent` exist in both `src/app/game/engine/{game-engine,ai-agent}.ts` (client-side Local Games) and `functions/src/{game-engine,ai-agent}.ts` (authoritative Cloud Games).
   - Any modification to round calculation, soil/nutrition dynamics, weather/vermin events, regional contracts, or AI decision logic **must** be applied identically to both files and verified with both frontend (`npm run test:unit`) and backend (`npm run test:functions`) tests.
+- **Major-Version Mechanics Versioning (`mechanics-registry.ts`)**:
+  - Any significant change to game mechanics, simulation formulas, agronomic/economic constants, or AI balancing **requires a SemVer Major version bump** in `package.json` (e.g. `3.x -> 4.0.0`).
+  - `CURRENT_MECHANICS_VERSION` in `src/app/mechanics-registry.ts` (symlinked into `functions/src/mechanics-registry.ts`) **must** always match the Major version integer of `package.json` (currently `3`, next `4`).
+  - Each version snapshot in `MECHANICS_SPECS` must describe **only** the state and rules of that version declaratively (never *why* something changed); inter-version rationale and deltas live separately in `MECHANICS_CHANGELOG` and are computed programmatically via `compareMechanicsVersions()`.
 - **Scientific Ground Truth Registry (`sources.json`)**:
   - Every constant in `GAME_CONSTANTS` (`src/app/game-constants.ts`) must have a matching `exact` or `range` validation entry in `sources.json` backed by a peer-reviewed or institutional `uri` (and `local_uri` in `docs/references/` where applicable), enforced on every commit via `npm run verify-constants` (`src/app/verify-sources.spec.ts`).
 - **User Manual & Info Synchronization**:

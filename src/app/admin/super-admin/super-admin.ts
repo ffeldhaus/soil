@@ -24,6 +24,7 @@ import { SuperAdminStatsComponent } from './components/super-admin-stats';
 import { type AdminAccountRow, SuperAdminUsersComponent } from './components/super-admin-users';
 
 export type SuperAdminTab = 'analytics' | 'users' | 'research' | 'feedback';
+export type LazySuperAdminTab = Exclude<SuperAdminTab, 'analytics'>;
 
 @Component({
   selector: 'app-super-admin',
@@ -96,7 +97,10 @@ export class SuperAdminComponent implements OnInit {
   admins: AdminAccountRow[] = [];
   feedback: Feedback[] = [];
   researchGames: Game[] = [];
+  loadedTabs = new Set<LazySuperAdminTab>();
+  isLoadingUsers = false;
   isLoadingResearchGames = false;
+  isLoadingFeedback = false;
   systemInsights: any[] = [];
   isAnalyzing = false;
 
@@ -139,6 +143,9 @@ export class SuperAdminComponent implements OnInit {
         // Ignore in JSDOM environments without layout scroll support
       }
     }
+    if (tabId !== 'analytics' && !this.loadedTabs.has(tabId)) {
+      this.loadTabData(tabId);
+    }
     this.cdr.detectChanges();
   }
 
@@ -158,6 +165,9 @@ export class SuperAdminComponent implements OnInit {
     event.preventDefault();
     const nextTab = this.tabs[nextIndex];
     this.activeTab = nextTab.id;
+    if (nextTab.id !== 'analytics' && !this.loadedTabs.has(nextTab.id)) {
+      this.loadTabData(nextTab.id);
+    }
     this.cdr.detectChanges();
 
     if (typeof document !== 'undefined') {
@@ -173,17 +183,32 @@ export class SuperAdminComponent implements OnInit {
     }
   }
 
+  get usersCount(): number {
+    const serverCount = this.stats?.users?.admins;
+    return typeof serverCount === 'number' ? serverCount : this.admins.length;
+  }
+
+  get researchCount(): number {
+    const serverCount = (this.stats as { research?: { total?: number } } | null)?.research?.total;
+    return typeof serverCount === 'number' ? serverCount : this.researchGames.length;
+  }
+
+  get feedbackCount(): number {
+    const serverCount = (this.stats as { feedback?: { total?: number } } | null)?.feedback?.total;
+    return typeof serverCount === 'number' ? serverCount : this.feedback.length;
+  }
+
   tabCount(tabId: SuperAdminTab): number | null {
     if (!this.stats) return null;
     switch (tabId) {
       case 'analytics':
         return this.stats.telemetry?.viewsTotal ?? 0;
       case 'users':
-        return this.admins.length;
+        return this.usersCount;
       case 'research':
-        return this.researchGames.length;
+        return this.researchCount;
       case 'feedback':
-        return this.feedback.length;
+        return this.feedbackCount;
     }
   }
 
@@ -224,27 +249,22 @@ export class SuperAdminComponent implements OnInit {
       this.isLoadingData = true;
       this.isRefreshing = false;
     }
+    this.loadedTabs.clear();
     this.cdr.detectChanges();
 
+    const activeTabAtStart = this.activeTab;
+    const activeTabPromise = activeTabAtStart !== 'analytics' ? this.loadTabData(activeTabAtStart) : Promise.resolve();
+
     try {
-      const [admins, stats, feedback, researchRes, insights] = await Promise.all([
-        this.gameService.getAllAdmins(),
-        this.gameService.getSystemStats(),
-        this.gameService.getAllFeedback(),
-        this.gameService.getResearchGames(1, 50),
-        this.gameService.getSystemInsights(),
-      ]);
+      const stats = await this.gameService.getSystemStats();
 
       this.ngZone.run(() => {
-        this.admins = [...admins].sort(
-          (a, b) => this.getTimestampMillis(b.createdAt) - this.getTimestampMillis(a.createdAt),
-        );
         this.stats = stats;
-        this.feedback = feedback;
-        this.researchGames = researchRes.games;
-        this.systemInsights = insights;
+        this.isLoadingData = false;
         this.cdr.detectChanges();
       });
+
+      await activeTabPromise;
     } catch (err) {
       if (typeof window !== 'undefined' && window.console) {
         console.error('SuperAdmin: Error loading data', err);
@@ -253,6 +273,85 @@ export class SuperAdminComponent implements OnInit {
       this.isLoadingData = false;
       this.isRefreshing = false;
       this.cdr.detectChanges();
+    }
+  }
+
+  async loadTabData(tabId: LazySuperAdminTab): Promise<void> {
+    if (tabId === 'users') {
+      await this.loadUsersTab();
+    } else if (tabId === 'research') {
+      await this.loadResearchTab();
+    } else if (tabId === 'feedback') {
+      await this.loadFeedbackTab();
+    }
+  }
+
+  private async loadUsersTab(): Promise<void> {
+    if (this.isLoadingUsers) return;
+    this.isLoadingUsers = true;
+    this.cdr.detectChanges();
+    try {
+      const [admins, insights] = await Promise.all([
+        this.gameService.getAllAdmins(),
+        this.gameService.getSystemInsights(),
+      ]);
+      this.ngZone.run(() => {
+        this.admins = [...admins].sort(
+          (a, b) => this.getTimestampMillis(b.createdAt) - this.getTimestampMillis(a.createdAt),
+        );
+        this.systemInsights = insights;
+        this.loadedTabs.add('users');
+        this.cdr.detectChanges();
+      });
+    } catch (err) {
+      this.logError('SuperAdmin: Error loading users tab data', err);
+    } finally {
+      this.isLoadingUsers = false;
+      this.cdr.detectChanges();
+    }
+  }
+
+  private async loadResearchTab(): Promise<void> {
+    if (this.isLoadingResearchGames) return;
+    this.isLoadingResearchGames = true;
+    this.cdr.detectChanges();
+    try {
+      const researchRes = await this.gameService.getResearchGames(1, 50);
+      this.ngZone.run(() => {
+        this.researchGames = researchRes.games;
+        this.loadedTabs.add('research');
+        this.cdr.detectChanges();
+      });
+    } catch (err) {
+      this.logError('SuperAdmin: Error loading research tab data', err);
+    } finally {
+      this.isLoadingResearchGames = false;
+      this.cdr.detectChanges();
+    }
+  }
+
+  private async loadFeedbackTab(): Promise<void> {
+    if (this.isLoadingFeedback) return;
+    this.isLoadingFeedback = true;
+    this.cdr.detectChanges();
+    try {
+      const feedback = await this.gameService.getAllFeedback();
+      this.ngZone.run(() => {
+        this.feedback = feedback;
+        this.loadedTabs.add('feedback');
+        this.cdr.detectChanges();
+      });
+    } catch (err) {
+      this.logError('SuperAdmin: Error loading feedback tab data', err);
+    } finally {
+      this.isLoadingFeedback = false;
+      this.cdr.detectChanges();
+    }
+  }
+
+  private logError(message: string, err: unknown): void {
+    if (typeof window !== 'undefined' && window.console) {
+      console.error(message, err);
     }
   }
 

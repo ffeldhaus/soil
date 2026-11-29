@@ -54,4 +54,40 @@ describe('RoundSettingsModal', () => {
     expect(fixture.nativeElement.querySelector('[data-testid="machines-economics-strip"]')).toBeNull();
     expect(fixture.nativeElement.querySelector('[data-testid="organic-animals-indicator"]')).toBeNull();
   });
+
+  it('should clear fertilizer and pesticide immediately when organic is enabled', () => {
+    component.settings = {
+      machines: 1,
+      organic: false,
+      fertilizer: true,
+      pesticide: true,
+      organisms: false,
+      priceFixing: {},
+    };
+
+    component.settings.organic = true;
+    component.onOrganicChange(true);
+
+    expect(component.settings.fertilizer).toBe(false);
+    expect(component.settings.pesticide).toBe(false);
+  });
+
+  it('should scale machine investment cost proportionally for shorter games and cap at 1x for longer games', () => {
+    component.settings.machines = 2; // base 8000 €
+    component.totalRounds = 6;
+    expect(component.machineInvestmentCost).toBe(2400);
+
+    component.totalRounds = 20;
+    expect(component.machineInvestmentCost).toBe(8000);
+
+    component.totalRounds = 35;
+    expect(component.machineInvestmentCost).toBe(8000);
+  });
+
+  it('should not show misleading pesticide continuous-use penalty in tooltip', () => {
+    fixture.componentRef.setInput('difficulty', 'normal');
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).not.toContain('Daueranwendung');
+  });
 });

@@ -100,7 +100,7 @@ export class ManualComponent implements AfterViewInit {
         'Alle 40 Parzellen starten mit einheitlicher Bodenqualität von 100 und einer Nährstoffversorgung von 100. Du erhältst eine präzise Wettervorhersage für die nächste Runde und es fallen keine Überziehungszinsen an.',
       'manual.difficulty.normal.title': 'Standard / Mittelstufe',
       'manual.difficulty.normal.text':
-        'Dein Betrieb ist in 5 ausgewogene Boden-Zonen mit Bodenwerten von 88 bis 112 und Nährstoffen von 90 bis 110 unterteilt. Du siehst einen saisonalen Wettertrend, zahlst 6% Überziehungszins bei negativem Kontostand und kannst ab Runde 3 lukrative Regionalverträge abschließen.',
+        'Dein Betrieb ist in 5 ausgewogene Boden-Zonen mit Bodenwerten von 88 bis 112 und Nährstoffen von 90 bis 110 unterteilt. Du siehst einen saisonalen Wettertrend, zahlst 6% Überziehungszins bei negativem Kontostand und kannst ab Runde 2 lukrative Regionalverträge abschließen.',
       'manual.difficulty.hard.title': 'Profi / Oberstufe',
       'manual.difficulty.hard.text':
         'Stark variierende Boden-Zonen mit Bodenwerten von 76 bis 124 und Nährstoffen von 80 bis 120, zunehmender Klimastress im Spielverlauf mit verstärkten Wetterfolgen, 10% Dispozins bei Kontoüberziehung sowie ein striktes Insolvenz-Limit ab -50.000 €.',

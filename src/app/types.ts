@@ -189,6 +189,104 @@ export interface Game {
   roundDeadlines?: Record<number, { seconds: number; nanoseconds: number } | Date>;
   evaluations?: Record<string, GameEvaluation>;
   sourceType?: 'local' | 'cloud';
+  mechanicsVersion?: number;
+}
+
+export interface MechanicsChangelogEntry {
+  version: number;
+  fromVersion?: number;
+  releasedAt: string;
+  label: string;
+  title: string;
+  summary: string;
+  highlights: string[];
+}
+
+export interface MechanicsVersionSummary {
+  version: number;
+  releasedAt: string;
+  label: string;
+  summary: string;
+  hasFullSpec: boolean;
+}
+
+export interface MechanicsVersionListResponse {
+  currentVersion: number;
+  versions: MechanicsVersionSummary[];
+  changelog: readonly MechanicsChangelogEntry[];
+}
+
+export interface MechanicsVersionSpec {
+  version: number;
+  releasedAt: string;
+  label: string;
+  summary: string;
+  scaling: {
+    defaultRounds: number;
+    parcelsPerFarm: number;
+    startingCapital: number;
+    timeScaleFormula: string;
+    costScaleFormula: string;
+    effectiveCostScaleFormula: string;
+    minRounds: number;
+    maxRounds: number;
+  };
+  constants: {
+    DEFAULT_ROUNDS: number;
+    SOIL: Record<string, unknown>;
+    NUTRITION: Record<string, unknown>;
+    SUBSIDIES: Record<string, unknown>;
+    MACHINE_FACTORS: Record<string, unknown>;
+    WEATHER_EFFECTS: Record<string, unknown>;
+    VERMIN_EFFECTS: Record<string, unknown>;
+    PEST_INTENSITY: Record<string, unknown>;
+    CROPS: Record<string, unknown>;
+    EXPENSES: Record<string, unknown>;
+    ROTATION_MATRIX: Record<string, Record<string, 'good' | 'ok' | 'bad'>>;
+    organicYieldFactor: number;
+  };
+  contracts: RegionalContract[];
+  rules: {
+    soil: Record<string, unknown>;
+    nutrition: Record<string, unknown>;
+    yield: Record<string, unknown>;
+    organic: Record<string, unknown>;
+    subsidies: Record<string, unknown>;
+    expenses: Record<string, unknown>;
+    weather: Record<string, unknown>;
+    pests: Record<string, unknown>;
+    contracts: Record<string, unknown>;
+    scoring: Record<string, unknown>;
+    insolvency: Record<string, unknown>;
+    ai: Record<string, unknown>;
+  };
+}
+
+export type MechanicsDiffDomain = 'scaling' | 'constants' | 'contracts' | 'rules';
+
+export interface MechanicsDiffItem {
+  domain: MechanicsDiffDomain;
+  path: string;
+  kind: 'added' | 'removed' | 'changed';
+  before: unknown;
+  after: unknown;
+  delta?: number;
+  percentChange?: number;
+}
+
+export interface MechanicsDiffResult {
+  fromVersion: number;
+  toVersion: number;
+  identical: boolean;
+  summary: {
+    totalChanges: number;
+    added: number;
+    removed: number;
+    changed: number;
+    byDomain: Record<MechanicsDiffDomain, number>;
+  };
+  changes: MechanicsDiffItem[];
+  changelog: MechanicsChangelogEntry[];
 }
 
 export interface PublicResearchSummary {
@@ -214,6 +312,7 @@ export interface PublicResearchSummary {
     local: number;
     cloud: number;
   };
+  versionBreakdown?: Record<string, number>;
 }
 
 export interface ResearchInsightStrategy {
@@ -402,6 +501,16 @@ export interface FinishedGameLengthSummary {
   count: number;
 }
 
+export interface ActiveRoundActivityItem {
+  round: number;
+  remaining: number;
+  roundLimit: number;
+  source: 'local' | 'cloud';
+  status: 'in_progress' | 'finished';
+  startedAtMs?: number | null;
+  lastActivityMs: number;
+}
+
 export interface ActiveRoundDistribution {
   buckets: ActiveGameRoundBucket[];
   localActiveSessions: number;
@@ -409,6 +518,7 @@ export interface ActiveRoundDistribution {
   hasLocalSessionDocs: boolean;
   localFinished30dByLength: FinishedGameLengthSummary[];
   cloudFinishedByLength: FinishedGameLengthSummary[];
+  items?: ActiveRoundActivityItem[];
 }
 
 export interface SystemStats {
@@ -426,6 +536,12 @@ export interface SystemStats {
     admins: number;
     rejected?: number;
     banned: number;
+  };
+  research?: {
+    total: number;
+  };
+  feedback?: {
+    total: number;
   };
   telemetry?: TelemetryStats;
 }

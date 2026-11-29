@@ -109,7 +109,7 @@ export class InfoComponent implements AfterViewInit {
       topics:
         'Ökosystem Boden, Stickstoffkreislauf mit Leguminosen, Humusaufbau, integrierter Pflanzenschutz, Marktpreisbildung, EU-Agrarförderung und das Nachhaltigkeitsdreieck in der BNE.',
       simulation:
-        'Fünf Boden-Zonen von 88 bis 112, saisonaler Wettertrend, 6% Überziehungszins und rotierende Regionalverträge ab Runde 3.',
+        'Fünf Boden-Zonen von 88 bis 112, saisonaler Wettertrend, 6% Überziehungszins und rotierende Regionalverträge ab Runde 2.',
     },
     {
       stage: 'Systemisches Niveau (Sekundarstufe II, Berufsschule & Hochschule)',

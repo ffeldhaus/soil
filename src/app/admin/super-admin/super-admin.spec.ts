@@ -156,10 +156,80 @@ describe('SuperAdminComponent', () => {
     expect(fixture.nativeElement.querySelector('header img')).toBeNull();
   });
 
-  it('should load data on init', async () => {
-    await component.ngOnInit();
-    expect(gameServiceMock.getAllAdmins).toHaveBeenCalled();
-    expect(gameServiceMock.getSystemStats).toHaveBeenCalled();
+  it('should only fetch getSystemStats on initial load, display server KPI counts immediately, and lazy-load tabs on demand', async () => {
+    gameServiceMock.getSystemStats.mockResolvedValue({
+      ...SAMPLE_STATS_WITH_SERIES,
+      research: { total: 47 },
+      feedback: { total: 12 },
+    } as any);
+
+    const lazyFixture = TestBed.createComponent(SuperAdminComponent);
+    const lazyComp = lazyFixture.componentInstance;
+    gameServiceMock.getAllAdmins.mockClear();
+    gameServiceMock.getSystemStats.mockClear();
+    gameServiceMock.getAllFeedback.mockClear();
+    gameServiceMock.getResearchGames.mockClear();
+    gameServiceMock.getSystemInsights.mockClear();
+
+    lazyFixture.detectChanges();
+    await lazyFixture.whenStable();
+    lazyFixture.detectChanges();
+
+    expect(gameServiceMock.getSystemStats).toHaveBeenCalledTimes(1);
+    expect(gameServiceMock.getAllAdmins).not.toHaveBeenCalled();
+    expect(gameServiceMock.getResearchGames).not.toHaveBeenCalled();
+    expect(gameServiceMock.getAllFeedback).not.toHaveBeenCalled();
+    expect(gameServiceMock.getSystemInsights).not.toHaveBeenCalled();
+
+    // Header KPIs and tab badges immediately show server counts from stats
+    expect(
+      (lazyFixture.nativeElement.querySelector('[data-testid="superadmin-kpi-admins"]') as HTMLElement).textContent,
+    ).toContain('24');
+    expect(
+      (lazyFixture.nativeElement.querySelector('[data-testid="superadmin-kpi-research"]') as HTMLElement).textContent,
+    ).toContain('47');
+    expect(
+      (lazyFixture.nativeElement.querySelector('[data-testid="superadmin-kpi-feedback"]') as HTMLElement).textContent,
+    ).toContain('12');
+    expect(lazyComp.tabCount('users')).toBe(24);
+    expect(lazyComp.tabCount('research')).toBe(47);
+    expect(lazyComp.tabCount('feedback')).toBe(12);
+
+    // Switching to 'users' lazily loads admins + insights and shows inline loading state while pending
+    let resolveAdmins!: (val: any[]) => void;
+    gameServiceMock.getAllAdmins.mockReturnValueOnce(
+      new Promise((res) => {
+        resolveAdmins = res;
+      }),
+    );
+    lazyComp.selectTab('users');
+    lazyFixture.detectChanges();
+    expect(lazyFixture.nativeElement.querySelector('[data-testid="superadmin-users-loading"]')).toBeTruthy();
+    expect(gameServiceMock.getAllAdmins).toHaveBeenCalledTimes(1);
+    expect(gameServiceMock.getSystemInsights).toHaveBeenCalledTimes(1);
+    resolveAdmins([]);
+    await lazyFixture.whenStable();
+    lazyFixture.detectChanges();
+    expect(lazyFixture.nativeElement.querySelector('[data-testid="superadmin-users-loading"]')).toBeNull();
+
+    // Switching away and back does not re-fetch already-loaded 'users' tab
+    lazyComp.selectTab('analytics');
+    lazyComp.selectTab('users');
+    await lazyFixture.whenStable();
+    expect(gameServiceMock.getAllAdmins).toHaveBeenCalledTimes(1);
+
+    // Switching to 'research' lazily calls getResearchGames(1, 50)
+    lazyComp.selectTab('research');
+    await lazyFixture.whenStable();
+    lazyFixture.detectChanges();
+    expect(gameServiceMock.getResearchGames).toHaveBeenCalledWith(1, 50);
+
+    // Keyboard navigation to 'feedback' lazily calls getAllFeedback()
+    lazyComp.onTabKeydown(new KeyboardEvent('keydown', { key: 'ArrowRight' }), 2);
+    await lazyFixture.whenStable();
+    lazyFixture.detectChanges();
+    expect(lazyComp.activeTab).toBe('feedback');
+    expect(gameServiceMock.getAllFeedback).toHaveBeenCalledTimes(1);
   });
 
   it('should wait for authStateReady$ before redirecting unauthenticated sessions and show skeleton while loading', async () => {
@@ -308,6 +378,8 @@ describe('SuperAdminComponent', () => {
     ]);
 
     await component.loadData();
+    component.selectTab('users');
+    await fixture.whenStable();
     fixture.detectChanges();
 
     expect(component.admins.map((a) => a.uid)).toEqual(['newest-admin', 'older-admin', 'missing-date-admin']);
@@ -337,7 +409,11 @@ describe('SuperAdminComponent', () => {
     statsComp.referenceDate = '2026-11-16';
     fixture.detectChanges(false);
 
-    // Default 28d preset (20.10.2026 – 16.11.2026): sums all 3 daily docs (48 + 32 + 19 = 99)
+    // Default preset is 24h; switch to 28d preset (20.10.2026 – 16.11.2026): sums all 3 daily docs (48 + 32 + 19 = 99)
+    expect(statsComp.selectedRange).toBe('24h');
+    const btn28d = fixture.nativeElement.querySelector('[data-testid="range-preset-28d"]') as HTMLButtonElement;
+    btn28d.click();
+    fixture.detectChanges();
     expect(statsComp.selectedRange).toBe('28d');
     expect(statsComp.chartDays.length).toBe(28);
     expect(statsComp.formattedFirstDateNote).toBe('05.11.2026');
@@ -615,6 +691,7 @@ describe('SuperAdminComponent', () => {
     expect(activeKpi.textContent).toContain('18 Cloud · 7 KI');
 
     localComp.selectTab('users');
+    await localFixture.whenStable();
     localFixture.detectChanges();
     const usersGamesCard = localFixture.nativeElement.querySelector(
       '[data-testid="superadmin-users-games-card"]',
@@ -696,11 +773,11 @@ describe('SuperAdminComponent', () => {
     expect(detailStrip.textContent).toContain('3× noch 6 Runden (10er) · 2× noch 16 Runden (20er)');
     expect(detailStrip.textContent).toContain('3 KI · 2 Cloud');
 
-    // Switch source filter to 'local' (Mensch vs. KI): R12 cloud disappears -> columns contract to R1..R10
+    // Switch source filter to 'local' (Mensch vs. KI): R12 cloud disappears -> columns contract to R1..R8
     (distEl.querySelector('[data-testid="round-dist-source-local"]') as HTMLButtonElement).click();
     localFixture.detectChanges();
     expect(distComp.selectedSource).toBe('local');
-    expect(distComp.columns.length).toBe(10);
+    expect(distComp.columns.length).toBe(8);
     expect(distComp.totalActive).toBe(7);
     expect(distComp.columns[3].total).toBe(3);
     expect(distComp.columns[3].details).toEqual([
@@ -764,6 +841,7 @@ describe('SuperAdminComponent', () => {
         dailySeries: undefined,
       },
     };
+    statsComp.selectRange('all');
     statsFixture.detectChanges();
 
     const rows = statsComp.eventRows;
@@ -775,5 +853,133 @@ describe('SuperAdminComponent', () => {
       label: 'Feedback abgesendet',
       count: 6,
     });
+  });
+
+  it('filters unfinished and finished games in round distribution by the selected time range', () => {
+    const statsFixture = TestBed.createComponent(SuperAdminStatsComponent);
+    const statsComp = statsFixture.componentInstance;
+    statsComp.referenceDate = '2026-11-16';
+    statsComp.referenceHour = '2026-11-16T11';
+    statsComp.stats = {
+      ...SAMPLE_STATS_WITH_SERIES,
+      games: {
+        total: 10,
+        active: 4,
+        deleted: 0,
+        roundDistribution: {
+          buckets: [],
+          localActiveSessions: 2,
+          cloudActiveInProgress: 2,
+          hasLocalSessionDocs: true,
+          localFinished30dByLength: [],
+          cloudFinishedByLength: [],
+          items: [
+            // Active within 24h (2026-11-16T09:00Z)
+            {
+              round: 3,
+              remaining: 3,
+              roundLimit: 6,
+              source: 'local',
+              status: 'in_progress',
+              startedAtMs: null,
+              lastActivityMs: Date.parse('2026-11-16T09:00:00.000Z'),
+            },
+            // Active within 7d (2026-11-12T10:00Z), outside 24h
+            {
+              round: 2,
+              remaining: 4,
+              roundLimit: 6,
+              source: 'cloud',
+              status: 'in_progress',
+              startedAtMs: Date.parse('2026-11-11T08:00:00.000Z'),
+              lastActivityMs: Date.parse('2026-11-12T10:00:00.000Z'),
+            },
+            // Spanning game: started 2026-11-01, last active 2026-11-16T08:00Z -> active in 24h, 7d, 28d, and custom [Nov 5..6]
+            {
+              round: 5,
+              remaining: 1,
+              roundLimit: 6,
+              source: 'cloud',
+              status: 'in_progress',
+              startedAtMs: Date.parse('2026-11-01T08:00:00.000Z'),
+              lastActivityMs: Date.parse('2026-11-16T08:00:00.000Z'),
+            },
+            // Stale game from 45 days ago -> only included in 3m/12m/all
+            {
+              round: 4,
+              remaining: 6,
+              roundLimit: 10,
+              source: 'local',
+              status: 'in_progress',
+              startedAtMs: null,
+              lastActivityMs: Date.parse('2026-10-01T12:00:00.000Z'),
+            },
+            // Finished within 24h
+            {
+              round: 6,
+              remaining: 0,
+              roundLimit: 6,
+              source: 'local',
+              status: 'finished',
+              startedAtMs: null,
+              lastActivityMs: Date.parse('2026-11-16T07:00:00.000Z'),
+            },
+            // Finished 60 days ago -> outside 28d, inside 3m/all
+            {
+              round: 12,
+              remaining: 0,
+              roundLimit: 12,
+              source: 'cloud',
+              status: 'finished',
+              startedAtMs: Date.parse('2026-09-15T10:00:00.000Z'),
+              lastActivityMs: Date.parse('2026-09-17T10:00:00.000Z'),
+            },
+            // Timestamp-less legacy finished game -> only included in 'all'
+            {
+              round: 20,
+              remaining: 0,
+              roundLimit: 20,
+              source: 'cloud',
+              status: 'finished',
+              startedAtMs: null,
+              lastActivityMs: 0,
+            },
+          ],
+        },
+      },
+    };
+    statsFixture.detectChanges();
+
+    const distComp = statsFixture.debugElement.query(By.directive(SuperAdminRoundDistributionComponent))
+      .componentInstance as SuperAdminRoundDistributionComponent;
+
+    // Default 24h (2026-11-15T12:00Z .. 2026-11-16T11:59:59.999Z): 2 active (Nov 16 local + spanning cloud), 1 finished
+    expect(statsComp.selectedRange).toBe('24h');
+    expect(distComp.totalActive).toBe(2);
+    expect(distComp.totalFinished).toBe(1);
+    expect(statsFixture.nativeElement.querySelector('[data-testid="round-dist-active"]')?.textContent).toContain(
+      'Aktiv (24 Std.):',
+    );
+
+    // Switch to 28d (2026-10-20 .. 2026-11-16): 3 active (excludes Oct 1), 1 finished (6 Rd.)
+    statsComp.selectRange('28d');
+    statsFixture.detectChanges();
+    expect(distComp.totalActive).toBe(3);
+    expect(distComp.maxRound).toBe(6);
+    expect(distComp.totalFinished).toBe(1);
+    expect(distComp.formattedFinishedBreakdown).toBe('1× 6 Rd.');
+
+    // Switch to 3m: includes Oct 1 active (4 total) and Sep 17 finished (2 total), still excludes timestamp-less
+    statsComp.selectRange('3m');
+    statsFixture.detectChanges();
+    expect(distComp.totalActive).toBe(4);
+    expect(distComp.totalFinished).toBe(2);
+
+    // Switch to 'all': includes all 4 active and all 3 finished (including timestamp-less legacy game)
+    statsComp.selectRange('all');
+    statsFixture.detectChanges();
+    expect(distComp.totalActive).toBe(4);
+    expect(distComp.totalFinished).toBe(3);
+    expect(distComp.formattedFinishedBreakdown).toBe('1× 6 Rd. · 1× 12 Rd. · 1× 20 Rd.');
   });
 });

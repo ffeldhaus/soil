@@ -84,7 +84,14 @@ export class GameService {
   private get getResearchGamesFn() {
     if (!this.functions || typeof window === 'undefined') return null;
     return httpsCallable<
-      { page: number; pageSize: number; difficulty?: string; sourceType?: string; organicOnly?: boolean },
+      {
+        page: number;
+        pageSize: number;
+        difficulty?: string;
+        sourceType?: string;
+        organicOnly?: boolean;
+        mechanicsVersion?: number;
+      },
       PublicResearchDatasetResponse
     >(this.functions, 'getResearchGames');
   }
@@ -596,7 +603,7 @@ export class GameService {
   async getResearchGames(
     page: number,
     pageSize: number,
-    filters?: { difficulty?: string; sourceType?: string; organicOnly?: boolean },
+    filters?: { difficulty?: string; sourceType?: string; organicOnly?: boolean; mechanicsVersion?: number },
   ): Promise<PublicResearchDatasetResponse> {
     if (this.isTestMode()) {
       return this.getMockResearchDataset(filters);
@@ -614,10 +621,14 @@ export class GameService {
         difficulty?: string;
         sourceType?: string;
         organicOnly?: boolean;
+        mechanicsVersion?: number;
       } = { page, pageSize };
       if (filters?.difficulty) payload.difficulty = filters.difficulty;
       if (filters?.sourceType) payload.sourceType = filters.sourceType;
       if (filters?.organicOnly) payload.organicOnly = true;
+      if (typeof filters?.mechanicsVersion === 'number' && Number.isInteger(filters.mechanicsVersion)) {
+        payload.mechanicsVersion = filters.mechanicsVersion;
+      }
       const result = await fn(payload);
       return result.data;
     } catch (error: unknown) {
@@ -1153,6 +1164,7 @@ export class GameService {
     difficulty?: string;
     sourceType?: string;
     organicOnly?: boolean;
+    mechanicsVersion?: number;
   }): PublicResearchDatasetResponse {
     const localHistory = this.createMockHistory(8, 2); // playerIndex=2 -> organic=true
     const cloudHistory1 = this.createMockHistory(10, 1); // playerIndex=1 -> organic=false
@@ -1164,6 +1176,7 @@ export class GameService {
       hostUid: 'anonymized',
       status: 'finished',
       sourceType: 'local',
+      mechanicsVersion: 3,
       currentRoundNumber: 8,
       config: { numPlayers: 2, numRounds: 8, numAi: 1, advancedPricingEnabled: false },
       settings: { length: 8, difficulty: 'normal', playerLabel: 'Team' },
@@ -1203,6 +1216,7 @@ export class GameService {
       hostUid: 'anonymized',
       status: 'finished',
       sourceType: 'cloud',
+      mechanicsVersion: 3,
       currentRoundNumber: 10,
       config: { numPlayers: 2, numRounds: 10, numAi: 0, advancedPricingEnabled: true },
       settings: { length: 10, difficulty: 'hard', playerLabel: 'Team' },
@@ -1239,6 +1253,7 @@ export class GameService {
       if (filters?.difficulty && g.settings.difficulty !== filters.difficulty) return false;
       if (filters?.sourceType && g.sourceType !== filters.sourceType) return false;
       if (filters?.organicOnly && g.id !== 'research_local-1') return false;
+      if (filters?.mechanicsVersion && (g.mechanicsVersion || 3) !== filters.mechanicsVersion) return false;
       return true;
     });
 
@@ -1271,6 +1286,7 @@ export class GameService {
       },
       difficultyBreakdown: { easy: 0, normal: 1, hard: 1 },
       sourceBreakdown: { local: 1, cloud: 1 },
+      versionBreakdown: { v3: allGames.length },
     };
 
     const latestInsight: PublicResearchInsight = {

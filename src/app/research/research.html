@@ -87,6 +87,21 @@
               </select>
             </label>
 
+            <label class="flex items-center gap-2 text-gray-300">
+              <span class="font-semibold text-gray-400">Version:</span>
+              <select
+                data-testid="filter-mechanics-version"
+                [(ngModel)]="filterMechanicsVersion"
+                (change)="onFilterChange()"
+                class="bg-gray-950 border border-gray-700 rounded-lg px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-emerald-500"
+              >
+                <option value="">Alle Versionen</option>
+                @for (v of availableFilterVersions; track v) {
+                  <option [value]="'' + v">v{{ v }}</option>
+                }
+              </select>
+            </label>
+
             <label class="inline-flex items-center gap-2 text-gray-200 cursor-pointer select-none">
               <input
                 type="checkbox"
@@ -100,6 +115,15 @@
           </div>
 
           <div class="flex items-center gap-3 text-gray-400 font-mono">
+            <a
+              routerLink="."
+              fragment="mechanics"
+              (click)="scrollToFragment('mechanics')"
+              class="text-gray-300 hover:text-white hover:underline"
+            >
+              Spielmechanik (v{{ currentMechanicsVersion }})
+            </a>
+            <span aria-hidden="true" class="text-gray-700">·</span>
             <a
               routerLink="."
               fragment="api-mcp"
@@ -360,7 +384,17 @@
                     [attr.data-testid]="'research-game-row-' + game.id"
                     (click)="toggleGameExpansion(game.id)"
                   >
-                    <td class="py-3 px-3 font-bold text-emerald-400">{{ game.id }}</td>
+                    <td class="py-3 px-3 font-bold text-emerald-400">
+                      <span class="inline-flex items-center gap-2">
+                        <span>{{ game.id }}</span>
+                        <span
+                          data-testid="game-mechanics-version"
+                          class="px-1.5 py-0.5 text-[11px] font-mono font-normal bg-gray-950 text-gray-300 border border-gray-700 rounded"
+                        >
+                          v{{ getGameMechanicsVersion(game) }}
+                        </span>
+                      </span>
+                    </td>
                     <td class="py-3 px-3 font-sans text-gray-200">{{ getSourceLabel(game) }}</td>
                     <td class="py-3 px-3 font-sans text-gray-200">{{ getDifficultyLabel(game.settings.difficulty) }}</td>
                     <td class="py-3 px-3 text-right text-gray-200">{{ game.currentRoundNumber }}</td>
@@ -441,7 +475,173 @@
         }
       </section>
 
-      <!-- 4. Offene Schnittstellen: Read-Only REST-API & MCP-Server -->
+      <!-- 4. Spielmechanik-Spezifikation & Versionsvergleich -->
+      <section
+        id="mechanics"
+        data-testid="research-mechanics-section"
+        class="p-4 sm:p-6 bg-gray-900 rounded-xl border border-gray-800 shadow-lg space-y-5 scroll-mt-16"
+      >
+        <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 border-b border-gray-800 pb-3">
+          <div class="space-y-1">
+            <h2 class="text-lg sm:text-2xl font-bold text-white tracking-tight">
+              Spielmechanik-Spezifikation &amp; Versionsvergleich
+            </h2>
+            <p class="text-xs sm:text-sm text-gray-300">
+              Jedes Spiel speichert seine Modell-Hauptversion (<code class="font-mono text-gray-200"
+                >mechanicsVersion</code
+              >). Die deklarative Spezifikation dokumentiert alle Konstanten, Skalierungen, Verträge und Regelwerke der
+              aktuellen Version <span class="font-mono text-emerald-400">v{{ currentMechanicsVersion }}</span> (Stand
+              {{ currentMechanicsSpec.releasedAt }}) für reproduzierbare Auswertungen.
+            </p>
+          </div>
+          <button
+            type="button"
+            data-testid="download-mechanics-spec-btn"
+            (click)="downloadMechanicsSpec()"
+            class="px-3.5 py-2 bg-gray-800 hover:bg-gray-700 text-white text-xs font-mono font-bold rounded-lg border border-gray-700 transition-colors cursor-pointer shrink-0"
+          >
+            Spezifikation v{{ currentMechanicsVersion }} (JSON)
+          </button>
+        </div>
+
+        <div class="grid lg:grid-cols-2 gap-6">
+          <!-- Current Declarative Spec Summary -->
+          <div class="p-4 bg-gray-950 rounded-lg border border-gray-800 space-y-3">
+            <div class="flex items-center justify-between gap-2 border-b border-gray-800 pb-2">
+              <h3 class="text-sm sm:text-base font-bold text-white">
+                Aktive Modell-Spezifikation ({{ currentMechanicsSpec.label }})
+              </h3>
+              <span class="text-xs font-mono text-gray-400">{{ currentMechanicsSpec.releasedAt }}</span>
+            </div>
+            <p class="text-xs text-gray-300 leading-relaxed">{{ currentMechanicsSpec.summary }}</p>
+            <dl class="divide-y divide-gray-800 border-t border-gray-800 text-xs">
+              @for (row of mechanicsSummaryRows; track row.label) {
+                <div class="py-2 flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1">
+                  <dt class="text-gray-400 font-semibold shrink-0">{{ row.label }}</dt>
+                  <dd class="text-gray-200 font-mono tabular-nums sm:text-right">{{ row.value }}</dd>
+                </div>
+              }
+            </dl>
+          </div>
+
+          <!-- Programmatic Version Comparison -->
+          <div class="p-4 bg-gray-950 rounded-lg border border-gray-800 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-800 pb-2">
+              <h3 class="text-sm sm:text-base font-bold text-white">Programmatischer Versionsvergleich</h3>
+              <div class="flex items-center gap-2 text-xs font-mono">
+                <label class="flex items-center gap-1.5 text-gray-400">
+                  <span>Von</span>
+                  <select
+                    data-testid="mechanics-diff-from"
+                    [(ngModel)]="compareFromVersion"
+                    class="bg-gray-900 border border-gray-700 rounded px-2 py-1 text-white focus:outline-none focus:border-emerald-500"
+                  >
+                    @for (v of fullSpecVersions; track v.version) {
+                      <option [ngValue]="v.version">{{ v.label }}</option>
+                    }
+                  </select>
+                </label>
+                <span class="text-gray-500" aria-hidden="true">↔</span>
+                <label class="flex items-center gap-1.5 text-gray-400">
+                  <span>Nach</span>
+                  <select
+                    data-testid="mechanics-diff-to"
+                    [(ngModel)]="compareToVersion"
+                    class="bg-gray-900 border border-gray-700 rounded px-2 py-1 text-white focus:outline-none focus:border-emerald-500"
+                  >
+                    @for (v of fullSpecVersions; track v.version) {
+                      <option [ngValue]="v.version">{{ v.label }}</option>
+                    }
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            @if (mechanicsDiff; as diff) {
+              @if (diff.identical) {
+                <div
+                  data-testid="mechanics-diff-identical"
+                  class="p-3 bg-gray-900 rounded border border-gray-800 text-xs text-gray-300 space-y-1"
+                >
+                  <div class="font-mono text-emerald-400 font-bold">
+                    v{{ diff.fromVersion }} ↔ v{{ diff.toVersion }} · 0 Unterschiede
+                  </div>
+                  <p class="text-gray-400">
+                    Aktuell liegt mit <span class="font-mono text-gray-200">v3</span> die erste vollständig deklarative
+                    Spezifikation vor. Sobald eine neue Hauptversion erscheint, listet der Diff hier automatisch alle
+                    Konstanten-, Vertrags- und Regeländerungen inklusive Deltas auf.
+                  </p>
+                </div>
+              } @else {
+                <div data-testid="mechanics-diff-results" class="space-y-2">
+                  <div class="flex flex-wrap items-center gap-3 text-xs font-mono tabular-nums text-gray-300">
+                    <span class="text-white font-bold">{{ diff.summary.totalChanges }} Änderungen</span>
+                    <span>+{{ diff.summary.added }} neu</span>
+                    <span>~{{ diff.summary.changed }} geändert</span>
+                    <span>-{{ diff.summary.removed }} entfernt</span>
+                  </div>
+                  <div class="max-h-56 overflow-y-auto border border-gray-800 rounded bg-gray-900 divide-y divide-gray-800">
+                    @for (item of diff.changes; track item.path) {
+                      <div class="p-2 text-xs font-mono space-y-0.5">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="text-emerald-400 break-all">{{ item.path }}</span>
+                          @if (item.delta !== undefined) {
+                            <span class="text-amber-400 shrink-0 tabular-nums">
+                              {{ item.delta > 0 ? '+' : '' }}{{ item.delta }}
+                              @if (item.percentChange !== undefined) {
+                                ({{ item.percentChange > 0 ? '+' : '' }}{{ item.percentChange }} %)
+                              }
+                            </span>
+                          }
+                        </div>
+                        <div class="text-[11px] text-gray-400 break-all">
+                          {{ formatDiffValue(item.before) }} → {{ formatDiffValue(item.after) }}
+                        </div>
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
+            }
+
+            <!-- Copyable REST / MCP Diff Snippets -->
+            <div class="space-y-2 pt-1 text-xs font-mono">
+              <div class="p-2.5 bg-gray-900 rounded border border-gray-800 space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-gray-400">REST-API (curl):</span>
+                  <button
+                    type="button"
+                    data-testid="copy-mechanics-curl-btn"
+                    (click)="copySnippet('mechanics-curl', mechanicsDiffCurlSnippet)"
+                    class="px-2 py-0.5 bg-gray-800 hover:bg-gray-700 text-gray-200 rounded border border-gray-700 cursor-pointer"
+                  >
+                    {{ copiedKey === 'mechanics-curl' ? 'Kopiert' : 'Kopieren' }}
+                  </button>
+                </div>
+                <div class="text-gray-200 break-all">{{ mechanicsDiffCurlSnippet }}</div>
+              </div>
+              <div class="p-2.5 bg-gray-900 rounded border border-gray-800 space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-gray-400">MCP-Tool-Aufruf:</span>
+                  <button
+                    type="button"
+                    data-testid="copy-mechanics-mcp-btn"
+                    (click)="copySnippet('mechanics-mcp', mechanicsDiffMcpSnippet)"
+                    class="px-2 py-0.5 bg-gray-800 hover:bg-gray-700 text-gray-200 rounded border border-gray-700 cursor-pointer"
+                  >
+                    {{ copiedKey === 'mechanics-mcp' ? 'Kopiert' : 'Kopieren' }}
+                  </button>
+                </div>
+                <div class="text-gray-200 break-all">
+                  compare_mechanics_versions({{ '{' }} fromVersion: {{ compareFromVersion }}, toVersion: {{ compareToVersion }} {{ '}' }})
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Offene Schnittstellen: Read-Only REST-API & MCP-Server -->
       <section
         id="api-mcp"
         data-testid="research-api-mcp-section"
@@ -487,10 +687,15 @@
                 <div class="p-2.5 bg-gray-900 rounded border border-gray-800 text-gray-300 space-y-1">
                   <div class="text-gray-400"># CSV-Datensatz für R / Python / Excel herunterladen:</div>
                   <div class="break-all text-gray-200">{{ apiEndpoint }}?format=csv</div>
-                  <div class="text-gray-400 pt-1"># Gefilterte JSON-Abfrage (z. B. Schwierigkeit & Bio):</div>
-                  <div class="break-all text-gray-200">{{ apiEndpoint }}?difficulty=normal&amp;organicOnly=true</div>
+                  <div class="text-gray-400 pt-1"># Gefilterte JSON-Abfrage (z. B. Version, Stufe &amp; Bio):</div>
+                  <div class="break-all text-gray-200">
+                    {{ apiEndpoint }}?mechanicsVersion=3&amp;difficulty=normal&amp;organicOnly=true
+                  </div>
                   <div class="text-gray-400 pt-1"># Einzelnes Spiel inkl. Runden-Snapshots abrufen:</div>
                   <div class="break-all text-gray-200">{{ apiEndpoint }}?gameId=research_local-1</div>
+                  <div class="text-gray-400 pt-1"># Spielmechanik-Versionen, Spezifikation &amp; Diff:</div>
+                  <div class="break-all text-gray-200">{{ apiEndpoint }}?resource=mechanics&amp;version=3</div>
+                  <div class="break-all text-gray-200">{{ apiEndpoint }}?resource=mechanics-diff&amp;from=3&amp;to=3</div>
                 </div>
               </div>
             </div>

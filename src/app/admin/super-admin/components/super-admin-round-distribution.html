@@ -11,7 +11,7 @@
           Rundenverteilung aktiver Spiele
         </h2>
         <p class="text-xs text-gray-400 mt-0.5">
-          Aktueller Spielstand laufender Partien (≥ 1 Runde) · gestapelt nach offenen Restrunden
+          Laufende Partien (≥ 1 Runde) mit Aktivität im Zeitraum ({{ rangeLabel }}) · gestapelt nach offenen Restrunden
         </p>
       </div>
 
@@ -47,11 +47,11 @@
         <strong class="text-gray-100 font-semibold">{{ startedCount }}</strong>
       </span>
       <span data-testid="round-dist-active" class="text-gray-400">
-        Aktiv (≥ 1 Rd.):
+        Aktiv ({{ rangeLabel }}):
         <strong class="text-emerald-400 font-semibold">{{ totalActive }}</strong>
       </span>
       <span data-testid="round-dist-finished" class="text-gray-400">
-        Abgeschlossen:
+        Abgeschlossen ({{ rangeLabel }}):
         <strong class="text-gray-100 font-semibold">{{ totalFinished }}</strong>
         @if (formattedFinishedBreakdown) {
           <span class="text-gray-400"> ({{ formattedFinishedBreakdown }})</span>
@@ -192,7 +192,7 @@
         class="rounded-lg border border-gray-800 bg-gray-950 px-4 py-6 text-center space-y-1.5"
       >
         <p class="text-sm font-medium text-gray-200">
-          Aktuell keine laufenden Spiele (≥ 1 Runde) im gewählten Filter erfasst.
+          Aktuell keine laufenden Spiele (≥ 1 Runde) im gewählten Zeitraum ({{ rangeLabel }}) erfasst.
         </p>
         @if (showLocalV357Hint) {
           <p class="text-xs text-gray-400">

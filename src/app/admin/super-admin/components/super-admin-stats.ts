@@ -187,7 +187,7 @@ export class SuperAdminStatsComponent {
     { id: 'custom', label: 'Benutzerdefiniert' },
   ];
 
-  selectedRange: TelemetryRangePreset = '28d';
+  selectedRange: TelemetryRangePreset = '24h';
   customStartDate = '';
   customEndDate = '';
   hoveredDayIndex: number | null = null;
@@ -318,6 +318,28 @@ export class SuperAdminStatsComponent {
       default:
         return { startDate: addUtcDays(today, -27), endDate: today };
     }
+  }
+
+  get resolvedRangeBounds(): { startMs: number; endMs: number } | null {
+    if (this.selectedRange === 'all') {
+      return null;
+    }
+    if (this.isHourlyRange) {
+      const endHourMs = parseUtcHourMs(this.currentHourKey);
+      if (Number.isNaN(endHourMs)) return null;
+      return {
+        startMs: endHourMs - 23 * 3_600_000,
+        endMs: endHourMs + 3_600_000 - 1,
+      };
+    }
+    const { startDate, endDate } = this.resolvedDateRange;
+    const startMs = parseUtcDateMs(startDate);
+    const endDayMs = parseUtcDateMs(endDate);
+    if (Number.isNaN(startMs) || Number.isNaN(endDayMs)) return null;
+    return {
+      startMs,
+      endMs: endDayMs + 86_400_000 - 1,
+    };
   }
 
   get formattedDateRange(): string {

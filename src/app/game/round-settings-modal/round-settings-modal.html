@@ -49,6 +49,7 @@
           <input
             type="checkbox"
             [(ngModel)]="settings.organic"
+            (ngModelChange)="onOrganicChange($event)"
             class="form-checkbox mt-0.5 w-5 h-5 text-emerald-500 rounded border-gray-600 bg-gray-800 focus:ring-emerald-500 focus:ring-offset-gray-900"
           />
           <div class="flex-1">
@@ -75,7 +76,7 @@
                 [class.text-amber-300]="grassParcelCount < requiredGrassParcels"
               >
                 <span>Organischer Dünger (Kompost & Mist): {{ grassParcelCount }} / {{ requiredGrassParcels }} Wiesen-Parzellen für 100 % Düngewirkung</span>
-                <span>· Boden +2,0</span>
+                <span>· Wiese +{{ constants.SOIL.PLANTATION_GAINS['Grass'] }}</span>
               </div>
             }
           </div>
@@ -119,7 +120,7 @@
               }}</span>
               @if (difficulty !== 'hard') {
                 <span class="text-[11px] font-mono tabular-nums text-slate-300">
-                  {{ constants.EXPENSES.RUNNING.PESTICIDE }} € / Parzelle · Boden {{ constants.SOIL.PESTICIDE_IMPACT }} (-2,0 bei Daueranwendung)
+                  {{ constants.EXPENSES.RUNNING.PESTICIDE }} € / Parzelle · Boden {{ constants.SOIL.PESTICIDE_IMPACT }}
                 </span>
               }
             </div>
@@ -149,6 +150,16 @@
           </div>
         </label>
       </div>
+
+      @if (difficulty !== 'hard') {
+        <p data-testid="soil-timescale-note" class="text-[11px] font-mono tabular-nums text-slate-400">
+          @if (totalRounds !== constants.DEFAULT_ROUNDS) {
+            Boden-Werte: Basis {{ constants.DEFAULT_ROUNDS }} Rd., skaliert mit {{ constants.DEFAULT_ROUNDS }} / {{ totalRounds }} für {{ totalRounds }} Runden.
+          } @else {
+            Boden-Werte: Basis {{ constants.DEFAULT_ROUNDS }} Rd., skaliert mit Rundenanzahl.
+          }
+        </p>
+      }
 
       <!-- Price Fixing (Only if advanced pricing is enabled) -->
       @if (config?.advancedPricingEnabled && plantedCrops.length > 0) {

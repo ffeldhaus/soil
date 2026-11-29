@@ -45,7 +45,7 @@
             <span>Schädl. {{ Math.round(selectedCausal.pestFactor * 100) }}%</span>
             <span>Masch. +{{ Math.round(selectedCausal.machineBonus * 100) }}%</span>
             @if (1 > selectedCausal.organicFactor) {
-              <span class="text-amber-300">Bio-Umst. {{ Math.round(selectedCausal.organicFactor * 100) }}%</span>
+              <span class="text-amber-300">Bio-Ertrag {{ Math.round(selectedCausal.organicFactor * 100) }}%</span>
             }
             <span>Boden-Bilanz {{ selectedCausal.soilDelta.total > 0 ? '+' : '' }}{{ selectedCausal.soilDelta.total }}</span>
           </div>

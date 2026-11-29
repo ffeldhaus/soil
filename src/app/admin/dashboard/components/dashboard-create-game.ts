@@ -27,7 +27,7 @@ export class DashboardCreateGameComponent {
   newGameConfig = {
     name: '',
     numPlayers: 4,
-    numRounds: 20,
+    numRounds: 6,
     numAi: 3,
     playerLabel: 'Team',
     aiLevel: 'middle' as 'elementary' | 'middle' | 'high',
@@ -89,6 +89,7 @@ export class DashboardCreateGameComponent {
   }
 
   onSubmit() {
+    if (this.isCreatingGame) return;
     this.createGame.emit(this.newGameConfig);
   }
 

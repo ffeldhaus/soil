@@ -369,6 +369,7 @@ describe('GameService', () => {
       difficulty: 'normal',
       sourceType: 'local',
       organicOnly: true,
+      mechanicsVersion: 3,
     });
 
     expect(res.total).toBe(1);
@@ -378,6 +379,7 @@ describe('GameService', () => {
       difficulty: 'normal',
       sourceType: 'local',
       organicOnly: true,
+      mechanicsVersion: 3,
     });
   });
 });

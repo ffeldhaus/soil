@@ -17,8 +17,9 @@ describe('DashboardCreateGameComponent', () => {
     fixture.detectChanges();
   });
 
-  it('should create', () => {
+  it('should create with 6 default rounds', () => {
     expect(component).toBeTruthy();
+    expect(component.newGameConfig.numRounds).toBe(6);
   });
 
   it('should emit createGame event on submit', () => {
@@ -26,6 +27,19 @@ describe('DashboardCreateGameComponent', () => {
     component.newGameConfig.name = 'Test Game';
     component.onSubmit();
     expect(emitSpy).toHaveBeenCalledWith(component.newGameConfig);
+  });
+
+  it('should prevent duplicate submit while isCreatingGame is true', () => {
+    const emitSpy = vi.spyOn(component.createGame, 'emit');
+    component.newGameConfig.name = 'Test Game';
+    component.isCreatingGame = true;
+    fixture.detectChanges();
+
+    const submitBtn = fixture.nativeElement.querySelector('[data-testid="create-game-submit"]') as HTMLButtonElement;
+    expect(submitBtn.disabled).toBe(true);
+
+    component.onSubmit();
+    expect(emitSpy).not.toHaveBeenCalled();
   });
 
   it('should handle players change correctly', () => {

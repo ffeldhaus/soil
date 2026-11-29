@@ -1,6 +1,13 @@
 import type * as admin from 'firebase-admin';
 import { CONTRACT_DEFINITIONS, GAME_CONSTANTS, STICKER_DEFINITIONS } from './constants';
 import { GameEngine } from './game-engine';
+import {
+  CURRENT_MECHANICS_VERSION,
+  compareMechanicsVersions,
+  getMechanicsSpec,
+  listMechanicsVersions,
+  resolveMechanicsVersion,
+} from './mechanics-registry';
 
 export interface PublicResearchPlayer {
   uid: string;
@@ -33,6 +40,7 @@ export interface PublicResearchGame {
     advancedPricingEnabled: boolean;
   };
   sourceType: 'cloud' | 'local';
+  mechanicsVersion: number;
   createdAt: string;
   updatedAt: string;
   players: Record<string, PublicResearchPlayer>;
@@ -61,6 +69,7 @@ export interface PublicResearchSummary {
     local: number;
     cloud: number;
   };
+  versionBreakdown: Record<string, number>;
 }
 
 export interface PublicResearchDatasetOptions {
@@ -69,6 +78,7 @@ export interface PublicResearchDatasetOptions {
   difficulty?: 'easy' | 'normal' | 'hard';
   sourceType?: 'local' | 'cloud';
   organicOnly?: boolean;
+  mechanicsVersion?: number;
   maxSampleSize?: number;
 }
 
@@ -273,6 +283,10 @@ export function sanitizeResearchGameForPublic(gameDoc: any): PublicResearchGame 
 
   const createdAt = toIsoString(gameDoc?.createdAt);
   const updatedAt = toIsoString(gameDoc?.updatedAt || gameDoc?.createdAt);
+  const mechanicsVersion = resolveMechanicsVersion(
+    gameDoc?.mechanicsVersion,
+    gameDoc?.createdAt ? createdAt : undefined,
+  );
 
   return {
     id,
@@ -291,6 +305,7 @@ export function sanitizeResearchGameForPublic(gameDoc: any): PublicResearchGame 
       advancedPricingEnabled: !!gameDoc?.config?.advancedPricingEnabled,
     },
     sourceType,
+    mechanicsVersion,
     createdAt,
     updatedAt,
     players: sanitizedPlayers,
@@ -316,6 +331,7 @@ export function isPredominantlyOrganicGame(game: PublicResearchGame): boolean {
 interface SummaryAccumulator {
   difficultyBreakdown: { easy: number; normal: number; hard: number };
   sourceBreakdown: { local: number; cloud: number };
+  versionBreakdown: Record<string, number>;
   cropCounts: Record<string, number>;
   totalHumanPlayers: number;
   totalAiPlayers: number;
@@ -375,6 +391,7 @@ export function computeResearchSummary(games: PublicResearchGame[]): PublicResea
   const acc: SummaryAccumulator = {
     difficultyBreakdown: { easy: 0, normal: 0, hard: 0 },
     sourceBreakdown: { local: 0, cloud: 0 },
+    versionBreakdown: {},
     cropCounts,
     totalHumanPlayers: 0,
     totalAiPlayers: 0,
@@ -396,6 +413,8 @@ export function computeResearchSummary(games: PublicResearchGame[]): PublicResea
     const validDiff = diff === 'easy' || diff === 'normal' || diff === 'hard' ? diff : 'normal';
     acc.difficultyBreakdown[validDiff] += 1;
     acc.sourceBreakdown[g.sourceType === 'cloud' ? 'cloud' : 'local'] += 1;
+    const versionKey = `v${g.mechanicsVersion || CURRENT_MECHANICS_VERSION}`;
+    acc.versionBreakdown[versionKey] = (acc.versionBreakdown[versionKey] || 0) + 1;
     acc.totalRoundsPlayed += Number(g.currentRoundNumber || 0);
 
     for (const p of Object.values(g.players || {})) {
@@ -431,6 +450,7 @@ export function computeResearchSummary(games: PublicResearchGame[]): PublicResea
     cropShares,
     difficultyBreakdown: acc.difficultyBreakdown,
     sourceBreakdown: acc.sourceBreakdown,
+    versionBreakdown: acc.versionBreakdown,
   };
 }
 
@@ -472,7 +492,8 @@ export async function buildPublicResearchDataset(
     (g) =>
       (!options.difficulty || g.settings.difficulty === options.difficulty) &&
       (!options.sourceType || g.sourceType === options.sourceType) &&
-      (!options.organicOnly || isPredominantlyOrganicGame(g)),
+      (!options.organicOnly || isPredominantlyOrganicGame(g)) &&
+      (!options.mechanicsVersion || g.mechanicsVersion === options.mechanicsVersion),
   );
 
   const summary = computeResearchSummary(filtered);
@@ -549,6 +570,7 @@ function escapeCsvField(val: unknown): string {
 
 export const CSV_COLUMNS = [
   'gameId',
+  'mechanicsVersion',
   'sourceType',
   'difficulty',
   'totalRounds',
@@ -583,8 +605,7 @@ export const CSV_COLUMNS = [
   'fallowParcels',
 ] as const;
 
-function formatHistoryEntryCsvRow(game: PublicResearchGame, player: PublicResearchPlayer, h: any): string {
-  const parcels = h?.decision?.parcels || {};
+function countParcelsByCrop(parcels: Record<string, unknown>): Record<string, number> {
   const cropCounts: Record<string, number> = {
     Wheat: 0,
     Corn: 0,
@@ -604,11 +625,18 @@ function formatHistoryEntryCsvRow(game: PublicResearchGame, player: PublicResear
     const c = String(crop || 'Fallow');
     cropCounts[c] = (cropCounts[c] || 0) + 1;
   }
+  return cropCounts;
+}
 
+function formatHistoryEntryCsvRow(game: PublicResearchGame, player: PublicResearchPlayer, h: any): string {
+  const cropCounts = countParcelsByCrop(h?.decision?.parcels || {});
   const verminList = Array.isArray(h?.result?.events?.vermin) ? h.result.events.vermin.join(';') : '';
+  const decision = h?.decision;
+  const result = h?.result;
 
   const rowValues = [
     game.id,
+    game.mechanicsVersion || CURRENT_MECHANICS_VERSION,
     game.sourceType,
     game.settings?.difficulty || 'normal',
     game.currentRoundNumber,
@@ -616,18 +644,18 @@ function formatHistoryEntryCsvRow(game: PublicResearchGame, player: PublicResear
     player.displayName,
     player.isAi,
     Number(h?.number ?? 0),
-    !!h?.decision?.organic,
-    !!h?.decision?.fertilizer,
-    !!h?.decision?.pesticide,
-    !!h?.decision?.organisms,
-    Number(h?.result?.profit ?? 0),
-    Number(h?.result?.capital ?? player.capital ?? 0),
-    Number(h?.result?.income ?? 0),
-    Number(h?.result?.subsidies ?? 0),
-    Number(h?.result?.expenses?.total ?? 0),
+    Boolean(decision?.organic),
+    Boolean(decision?.fertilizer),
+    Boolean(decision?.pesticide),
+    Boolean(decision?.organisms),
+    Number(result?.profit ?? 0),
+    Number(result?.capital ?? player.capital ?? 0),
+    Number(result?.income ?? 0),
+    Number(result?.subsidies ?? 0),
+    Number(result?.expenses?.total ?? 0),
     Number(h?.avgSoil ?? 0),
     Number(h?.avgNutrition ?? 0),
-    String(h?.result?.events?.weather || 'Normal'),
+    String(result?.events?.weather || 'Normal'),
     verminList,
     cropCounts.Wheat,
     cropCounts.Corn,
@@ -684,13 +712,17 @@ export const MCP_TOOLS = [
           type: 'boolean',
           description: 'If true, only include games where human players farmed organically in >=50% of rounds.',
         },
+        mechanicsVersion: {
+          type: 'integer',
+          description: 'Optional filter by game mechanics major version (e.g. 2 or 3).',
+        },
       },
     },
   },
   {
     name: 'list_research_games',
     description:
-      'Lists anonymized finished SOIL games with summary player outcomes and optional filters for difficulty, sourceType, and organic farming.',
+      'Lists anonymized finished SOIL games with summary player outcomes and optional filters for difficulty, sourceType, organic farming, and mechanicsVersion.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -712,6 +744,10 @@ export const MCP_TOOLS = [
         },
         organicOnly: {
           type: 'boolean',
+        },
+        mechanicsVersion: {
+          type: 'integer',
+          description: 'Optional filter by game mechanics major version (e.g. 2 or 3).',
         },
       },
     },
@@ -746,6 +782,48 @@ export const MCP_TOOLS = [
       },
     },
   },
+  {
+    name: 'list_mechanics_versions',
+    description:
+      'Lists all SOIL game mechanics major versions, their release metadata, specification availability, and version changelog.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+    },
+  },
+  {
+    name: 'get_mechanics_spec',
+    description:
+      'Returns the complete declarative specification (scaling, constants, contracts, and subsystem rules) for a specific SOIL mechanics major version (defaults to current version).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        version: {
+          type: 'integer',
+          description: 'Optional mechanics major version number (defaults to current version).',
+        },
+      },
+    },
+  },
+  {
+    name: 'compare_mechanics_versions',
+    description:
+      'Programmatically diffs two SOIL mechanics major versions across scaling, constants, contracts, and subsystem rules, including numeric deltas and percentage changes.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fromVersion: {
+          type: 'integer',
+          description: 'Baseline mechanics major version number.',
+        },
+        toVersion: {
+          type: 'integer',
+          description: 'Target mechanics major version number.',
+        },
+      },
+      required: ['fromVersion', 'toVersion'],
+    },
+  },
 ];
 
 export const MCP_RESOURCES = [
@@ -761,6 +839,19 @@ export const MCP_RESOURCES = [
     name: 'SOIL Agronomic Simulation Constants',
     description:
       'Complete scientific simulation parameters, crop yields, soil/nutrition dynamics, and regional contracts.',
+    mimeType: 'application/json',
+  },
+  {
+    uri: 'soil://research/mechanics/versions',
+    name: 'SOIL Mechanics Versions & Changelog',
+    description: 'Overview of all SOIL mechanics major versions, specification availability, and changelog entries.',
+    mimeType: 'application/json',
+  },
+  {
+    uri: 'soil://research/mechanics/current',
+    name: 'SOIL Current Mechanics Specification',
+    description:
+      'Complete declarative specification for the active SOIL mechanics major version (scaling, constants, contracts, rules).',
     mimeType: 'application/json',
   },
 ];
@@ -822,9 +913,50 @@ function handleConstantsToolCall(id: any, args: any): any {
   return buildMcpTextResult(id, payload, false);
 }
 
+function parsePositiveVersionParam(raw: unknown): number | undefined {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed >= 1 ? parsed : undefined;
+}
+
+function handleMechanicsSpecToolCall(id: any, args: any): any {
+  const hasVersionArg = args.version !== undefined && args.version !== null && args.version !== '';
+  const version = hasVersionArg ? parsePositiveVersionParam(args.version) : CURRENT_MECHANICS_VERSION;
+  if (version === undefined) {
+    return buildMcpTextResult(id, { error: 'Invalid version argument: expected a positive integer.' }, true);
+  }
+  const spec = getMechanicsSpec(version);
+  if (!spec) {
+    return buildMcpTextResult(id, { error: `Mechanics specification not found for version: v${version}` }, true);
+  }
+  return buildMcpTextResult(id, spec, false);
+}
+
+function handleCompareMechanicsToolCall(id: any, args: any): any {
+  const fromVersion = parsePositiveVersionParam(args.fromVersion);
+  const toVersion = parsePositiveVersionParam(args.toVersion);
+  if (fromVersion === undefined || toVersion === undefined) {
+    return buildMcpTextResult(
+      id,
+      { error: 'Both "fromVersion" and "toVersion" positive integer arguments are required.' },
+      true,
+    );
+  }
+  const diff = compareMechanicsVersions(fromVersion, toVersion);
+  if (!diff) {
+    return buildMcpTextResult(
+      id,
+      { error: `Mechanics specification not available for comparison: v${fromVersion} -> v${toVersion}` },
+      true,
+    );
+  }
+  return buildMcpTextResult(id, diff, false);
+}
+
 async function executeMcpToolCall(db: admin.firestore.Firestore, id: any, params: any): Promise<any> {
   const toolName = String(params?.name || '');
   const args = params?.arguments && typeof params.arguments === 'object' ? params.arguments : {};
+  const mechanicsVersion = parsePositiveVersionParam(args.mechanicsVersion);
 
   if (toolName === 'get_research_summary') {
     const dataset = await buildPublicResearchDataset(db, {
@@ -833,6 +965,7 @@ async function executeMcpToolCall(db: admin.firestore.Firestore, id: any, params
       difficulty: args.difficulty,
       sourceType: args.sourceType,
       organicOnly: !!args.organicOnly,
+      mechanicsVersion,
     });
     return buildMcpTextResult(id, { summary: dataset.summary, latestInsight: dataset.latestInsight });
   }
@@ -847,6 +980,7 @@ async function executeMcpToolCall(db: admin.firestore.Firestore, id: any, params
       difficulty: args.difficulty,
       sourceType: args.sourceType,
       organicOnly: !!args.organicOnly,
+      mechanicsVersion,
     });
     return buildMcpTextResult(id, { total: dataset.total, limit, offset, games: dataset.games });
   }
@@ -859,6 +993,18 @@ async function executeMcpToolCall(db: admin.firestore.Firestore, id: any, params
     return handleConstantsToolCall(id, args);
   }
 
+  if (toolName === 'list_mechanics_versions') {
+    return buildMcpTextResult(id, listMechanicsVersions(), false);
+  }
+
+  if (toolName === 'get_mechanics_spec') {
+    return handleMechanicsSpecToolCall(id, args);
+  }
+
+  if (toolName === 'compare_mechanics_versions') {
+    return handleCompareMechanicsToolCall(id, args);
+  }
+
   return {
     jsonrpc: '2.0',
     id: id ?? null,
@@ -866,38 +1012,36 @@ async function executeMcpToolCall(db: admin.firestore.Firestore, id: any, params
   };
 }
 
+function buildMcpJsonResourceResult(id: any, uri: string, payload: unknown): any {
+  return {
+    jsonrpc: '2.0',
+    id: id ?? null,
+    result: {
+      contents: [
+        {
+          uri,
+          mimeType: 'application/json',
+          text: JSON.stringify(payload, null, 2),
+        },
+      ],
+    },
+  };
+}
+
 async function executeMcpResourceRead(db: admin.firestore.Firestore, id: any, params: any): Promise<any> {
   const uri = String(params?.uri || '');
   if (uri === 'soil://research/summary') {
     const dataset = await buildPublicResearchDataset(db, { page: 1, pageSize: 10 });
-    return {
-      jsonrpc: '2.0',
-      id: id ?? null,
-      result: {
-        contents: [
-          {
-            uri,
-            mimeType: 'application/json',
-            text: JSON.stringify({ summary: dataset.summary, latestInsight: dataset.latestInsight }, null, 2),
-          },
-        ],
-      },
-    };
+    return buildMcpJsonResourceResult(id, uri, { summary: dataset.summary, latestInsight: dataset.latestInsight });
   }
   if (uri === 'soil://research/constants') {
-    return {
-      jsonrpc: '2.0',
-      id: id ?? null,
-      result: {
-        contents: [
-          {
-            uri,
-            mimeType: 'application/json',
-            text: JSON.stringify({ constants: GAME_CONSTANTS, contracts: CONTRACT_DEFINITIONS }, null, 2),
-          },
-        ],
-      },
-    };
+    return buildMcpJsonResourceResult(id, uri, { constants: GAME_CONSTANTS, contracts: CONTRACT_DEFINITIONS });
+  }
+  if (uri === 'soil://research/mechanics/versions') {
+    return buildMcpJsonResourceResult(id, uri, listMechanicsVersions());
+  }
+  if (uri === 'soil://research/mechanics/current') {
+    return buildMcpJsonResourceResult(id, uri, getMechanicsSpec());
   }
   return {
     jsonrpc: '2.0',
@@ -1000,6 +1144,7 @@ function parseResearchFilterQuery(query: any): {
   difficulty?: 'easy' | 'normal' | 'hard';
   sourceType?: 'local' | 'cloud';
   organicOnly: boolean;
+  mechanicsVersion?: number;
 } {
   const rawDiff = String(query.difficulty || '');
   const difficulty =
@@ -1009,7 +1154,54 @@ function parseResearchFilterQuery(query: any): {
   const rawSource = String(query.sourceType || '');
   const sourceType = rawSource === 'local' || rawSource === 'cloud' ? (rawSource as 'local' | 'cloud') : undefined;
   const organicOnly = query.organicOnly === 'true' || query.organicOnly === '1' || query.organicOnly === true;
-  return { difficulty, sourceType, organicOnly };
+  const mechanicsVersion = parsePositiveVersionParam(query.mechanicsVersion);
+  return { difficulty, sourceType, organicOnly, mechanicsVersion };
+}
+
+function handleMechanicsResourceQuery(query: any, res: any): boolean {
+  const resource = String(query.resource || '')
+    .trim()
+    .toLowerCase();
+
+  if (resource === 'mechanics') {
+    const hasVersion = query.version !== undefined && String(query.version).trim() !== '';
+    if (!hasVersion) {
+      res.status(200).json(listMechanicsVersions());
+      return true;
+    }
+    const version = parsePositiveVersionParam(query.version);
+    if (version === undefined) {
+      res.status(400).json({ error: 'Invalid "version" parameter: expected a positive integer.' });
+      return true;
+    }
+    const spec = getMechanicsSpec(version);
+    if (!spec) {
+      res.status(404).json({ error: `Mechanics specification not found for version: v${version}` });
+      return true;
+    }
+    res.status(200).json(spec);
+    return true;
+  }
+
+  if (resource === 'mechanics-diff') {
+    const fromVersion = parsePositiveVersionParam(query.from);
+    const toVersion = parsePositiveVersionParam(query.to);
+    if (fromVersion === undefined || toVersion === undefined) {
+      res.status(400).json({ error: 'Both "from" and "to" positive integer version parameters are required.' });
+      return true;
+    }
+    const diff = compareMechanicsVersions(fromVersion, toVersion);
+    if (!diff) {
+      res
+        .status(404)
+        .json({ error: `Mechanics specification not available for comparison: v${fromVersion} -> v${toVersion}` });
+      return true;
+    }
+    res.status(200).json(diff);
+    return true;
+  }
+
+  return false;
 }
 
 function applyRateLimitHeaders(res: any, key: string): boolean {
@@ -1023,6 +1215,10 @@ function applyRateLimitHeaders(res: any, key: string): boolean {
 
 async function executeResearchGetQuery(db: admin.firestore.Firestore, req: any, res: any): Promise<void> {
   const query = req.query || {};
+  if (handleMechanicsResourceQuery(query, res)) {
+    return;
+  }
+
   const pathStr = String(req.path || req.url || '');
   const pathGameMatch = /\/games\/([^/?#]+)/.exec(pathStr);
   const gameId = String(query.gameId || pathGameMatch?.[1] || '').trim();
@@ -1038,7 +1234,7 @@ async function executeResearchGetQuery(db: admin.firestore.Firestore, req: any, 
     return;
   }
 
-  const { difficulty, sourceType, organicOnly } = parseResearchFilterQuery(query);
+  const { difficulty, sourceType, organicOnly, mechanicsVersion } = parseResearchFilterQuery(query);
   const isCsv = String(query.format || '').toLowerCase() === 'csv' || pathStr.endsWith('.csv');
   if (isCsv) {
     const dataset = await buildPublicResearchDataset(db, {
@@ -1048,6 +1244,7 @@ async function executeResearchGetQuery(db: admin.firestore.Firestore, req: any, 
       difficulty,
       sourceType,
       organicOnly,
+      mechanicsVersion,
     });
     const csv = formatResearchGamesAsCsv(dataset.games);
     if (typeof res.setHeader === 'function') {
@@ -1066,6 +1263,7 @@ async function executeResearchGetQuery(db: admin.firestore.Firestore, req: any, 
     difficulty,
     sourceType,
     organicOnly,
+    mechanicsVersion,
   });
 
   res.status(200).json(dataset);

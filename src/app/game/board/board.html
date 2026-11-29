@@ -333,6 +333,7 @@
       [plantedCrops]="getPlantedCrops()" [parcels]="parcels" [currentRound]="history[history.length - 1]" [previousRound]="getPreviousRound(history.length - 1)" 
       [advisorEnabled]="(gameState$ | async)?.game?.config?.advisorEnabled !== false && gameDifficulty !== 'hard'"
       [difficulty]="gameDifficulty"
+      [totalRounds]="totalRounds"
       (save)="onRoundSettingsSaved($event)"
       (settingsCancelled)="cancelRoundSettings()">
     </app-round-settings-modal>
