@@ -209,6 +209,7 @@ export class SuperAdminStatsComponent {
 
   private readonly eventDefinitions: ReadonlyArray<{ key: string; label: string }> = [
     { key: 'quick_game_started', label: 'Sofort-Spiele gestartet' },
+    { key: 'quick_game_starter_applied', label: 'Beispiel-Start genutzt' },
     { key: 'quick_game_round_1', label: 'Einzelspieler (≥ 1 Runde)' },
     { key: 'trailer_opened', label: 'Trailer angesehen' },
     { key: 'research_export', label: 'Forschungs-Exporte' },

@@ -136,6 +136,41 @@ describe('GameService', () => {
     vi.useRealTimers();
   });
 
+  it('should batch parcel updates in a single emission and trigger only one saveDraft call', async () => {
+    vi.useFakeTimers();
+    const saveDraftSpy = vi.spyOn(service, 'saveDraft');
+    let emissions = 0;
+    const sub = service.getParcels().subscribe(() => {
+      emissions++;
+    });
+
+    // BehaviorSubject emits initial value once on subscribe
+    expect(emissions).toBe(1);
+
+    const updates: Record<number, any> = {};
+    for (let i = 0; i < 40; i++) {
+      updates[i] = i % 2 === 0 ? 'Wheat' : 'Fieldbean';
+    }
+
+    service.updateParcelDecisions(updates, 'test-game-id');
+
+    expect(emissions).toBe(2);
+    const parcels = service.getParcelsValue();
+    expect(parcels[0].crop).toBe('Wheat');
+    expect(parcels[1].crop).toBe('Fieldbean');
+    expect(parcels[39].crop).toBe('Fieldbean');
+
+    vi.advanceTimersByTime(2000);
+    await Promise.resolve();
+
+    expect(saveDraftSpy).toHaveBeenCalledTimes(1);
+    expect(saveDraftSpy).toHaveBeenCalledWith('test-game-id');
+    expect(mockCallables.saveDraft).toHaveBeenCalledTimes(1);
+
+    sub.unsubscribe();
+    vi.useRealTimers();
+  });
+
   it('should load game data correctly', async () => {
     const mockData = {
       game: { currentRoundNumber: 1 },

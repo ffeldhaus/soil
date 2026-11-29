@@ -403,6 +403,28 @@ export class GameService {
     }
   }
 
+  updateParcelDecisions(updates: Record<number, CropType>, gameId?: string) {
+    const entries = Object.entries(updates);
+    if (entries.length === 0) return;
+
+    const currentParcels = this.parcelsSubject.value;
+    const updatedParcels = [...currentParcels];
+    for (const [rawIndex, crop] of entries) {
+      const index = Number(rawIndex);
+      if (!Number.isInteger(index) || index < 0) continue;
+      this.pendingDecisions[index] = crop;
+      if (updatedParcels[index]) {
+        updatedParcels[index] = { ...updatedParcels[index], crop };
+      }
+    }
+    this.parcelsSubject.next(updatedParcels);
+
+    // Auto-Save with debounce (single trigger for the entire batch)
+    if (gameId) {
+      this.draftSaveSubject.next(gameId);
+    }
+  }
+
   private buildDraftDecision(): RoundDecision {
     const fullParcels: Record<number, CropType> = {};
     const currentParcels = this.parcelsSubject.value;

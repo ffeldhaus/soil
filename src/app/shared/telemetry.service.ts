@@ -13,6 +13,7 @@ export const QUICK_GAME_ROUND_EVENTS: readonly QuickGameRoundEventName[] = Array
 const ALLOWED_EVENTS = new Set<string>([
   'quick_game_started',
   'quick_game_first_plant',
+  'quick_game_starter_applied',
   ...QUICK_GAME_ROUND_EVENTS,
   'quick_game_finished',
   'quick_game_deleted',

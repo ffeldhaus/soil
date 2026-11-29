@@ -53,6 +53,7 @@ describe('Telemetry Service (Zero-Cookie / Zero-PII Aggregate Counters)', () => 
       events: {
         quick_game_started: 3,
         quick_game_first_plant: 2,
+        quick_game_starter_applied: 2,
         quick_game_round_1: 2,
         quick_game_round_20: 1,
         quick_game_finished: 1,
@@ -71,6 +72,7 @@ describe('Telemetry Service (Zero-Cookie / Zero-PII Aggregate Counters)', () => 
       events: {
         quick_game_started: 3,
         quick_game_first_plant: 2,
+        quick_game_starter_applied: 2,
         quick_game_round_1: 2,
         quick_game_round_20: 1,
         quick_game_finished: 1,

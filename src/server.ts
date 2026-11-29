@@ -120,6 +120,9 @@ async function proxyToCloudFunction(
   res: express.Response,
   functionName: keyof typeof UPSTREAM_ENDPOINTS,
 ): Promise<void> {
+  if (functionName === 'researchApi' || functionName === 'researchMcp') {
+    res.setHeader('X-Robots-Tag', 'noindex, follow');
+  }
   try {
     const queryIndex = req.originalUrl.indexOf('?');
     const search = queryIndex >= 0 ? req.originalUrl.slice(queryIndex) : '';

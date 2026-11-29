@@ -7,6 +7,7 @@ import { vi } from 'vitest';
 import { AuthService } from '../../auth/auth.service';
 import { GameService } from '../../game/game.service';
 import type { SystemStats } from '../../types';
+import { SuperAdminResearchComponent } from './components/super-admin-research';
 import { SuperAdminRoundDistributionComponent } from './components/super-admin-round-distribution';
 import { SuperAdminStatsComponent } from './components/super-admin-stats';
 import { SuperAdminComponent } from './super-admin';
@@ -711,6 +712,7 @@ describe('SuperAdminComponent', () => {
 
     expect(statsComp.eventRows.map((e) => e.key)).toEqual([
       'quick_game_started',
+      'quick_game_starter_applied',
       'quick_game_round_1',
       'trailer_opened',
       'research_export',
@@ -981,5 +983,165 @@ describe('SuperAdminComponent', () => {
     expect(distComp.totalActive).toBe(4);
     expect(distComp.totalFinished).toBe(3);
     expect(distComp.formattedFinishedBreakdown).toBe('1× 6 Rd. · 1× 12 Rd. · 1× 20 Rd.');
+  });
+
+  it('displays resolved mechanics versions on research rows, filters by version, and opens the spec & comparison modal without toggling expansion', async () => {
+    const researchFixture = TestBed.createComponent(SuperAdminResearchComponent);
+    const researchComp = researchFixture.componentInstance;
+    const expandSpy = vi.fn();
+    researchComp.toggleGameExpansion.subscribe(expandSpy);
+
+    researchComp.researchGames = [
+      {
+        id: 'research_v3_explicit',
+        name: 'Forschung v3 Explizit',
+        hostUid: 'host-1',
+        status: 'finished',
+        mechanicsVersion: 3,
+        currentRoundNumber: 10,
+        settings: { length: 10, difficulty: 'normal', playerLabel: 'Team' },
+        config: {} as any,
+        players: {
+          p1: {
+            uid: 'p1',
+            displayName: 'Team 1',
+            isAi: false,
+            capital: 120000,
+            avgSoil: 102,
+            submittedRound: 10,
+          } as any,
+        },
+        createdAt: '2026-11-10T10:00:00.000Z' as any,
+        updatedAt: '2026-11-10T11:00:00.000Z' as any,
+        sourceType: 'cloud',
+      },
+      {
+        id: 'research_local-v3_inferred',
+        name: 'Forschung v3 Lokal',
+        hostUid: 'host-2',
+        status: 'finished',
+        currentRoundNumber: 6,
+        settings: { length: 6, difficulty: 'easy', playerLabel: 'Team' },
+        config: {} as any,
+        players: {},
+        createdAt: '2026-11-15T12:00:00.000Z' as any,
+        updatedAt: '2026-11-15T13:00:00.000Z' as any,
+        sourceType: 'local',
+      },
+      {
+        id: 'research_legacy_v2',
+        name: 'Altbestand v2',
+        hostUid: 'host-3',
+        status: 'finished',
+        currentRoundNumber: 20,
+        settings: { length: 20, difficulty: 'hard', playerLabel: 'Team' },
+        config: {} as any,
+        players: {},
+        createdAt: '2026-06-15T09:00:00.000Z' as any,
+        updatedAt: '2026-06-15T10:00:00.000Z' as any,
+        sourceType: 'cloud',
+      },
+    ];
+    researchFixture.detectChanges();
+
+    // 1. Each row renders its resolved mechanics version (v3 and legacy v2)
+    const versionBtns = Array.from(
+      researchFixture.nativeElement.querySelectorAll('[data-testid="superadmin-research-version-btn"]'),
+    ) as HTMLButtonElement[];
+    expect(versionBtns.map((btn) => btn.textContent?.trim())).toEqual(['v3', 'v3', 'v2']);
+    expect(researchComp.availableMechanicsVersions).toEqual([
+      { version: 3, count: 2 },
+      { version: 2, count: 1 },
+    ]);
+
+    const countEl = researchFixture.nativeElement.querySelector(
+      '[data-testid="superadmin-research-count"]',
+    ) as HTMLElement;
+    expect(countEl.textContent?.trim()).toBe('3 Datensätze');
+
+    // 2. Filtering by version updates rows and dataset counter cleanly
+    const filterSelect = researchFixture.nativeElement.querySelector(
+      '[data-testid="superadmin-research-version-filter"]',
+    ) as HTMLSelectElement;
+    filterSelect.value = '2';
+    filterSelect.dispatchEvent(new Event('change'));
+    researchFixture.detectChanges();
+    await researchFixture.whenStable();
+    researchFixture.detectChanges();
+
+    expect(researchComp.selectedMechanicsVersion).toBe(2);
+    const filteredRowsV2 = researchFixture.nativeElement.querySelectorAll('[data-testid="superadmin-research-row"]');
+    expect(filteredRowsV2.length).toBe(1);
+    expect(filteredRowsV2[0].textContent).toContain('Altbestand v2');
+    expect(countEl.textContent?.trim()).toBe('1 / 3 Datensätze');
+
+    // Reset filter to all versions
+    filterSelect.value = '';
+    filterSelect.dispatchEvent(new Event('change'));
+    researchFixture.detectChanges();
+    expect(researchComp.selectedMechanicsVersion).toBeNull();
+    expect(researchFixture.nativeElement.querySelectorAll('[data-testid="superadmin-research-row"]').length).toBe(3);
+
+    // 3. Clicking v3 button opens modal with declarative spec without toggling row expansion
+    const firstV3Btn = researchFixture.nativeElement.querySelector(
+      '[data-testid="superadmin-research-version-btn"]',
+    ) as HTMLButtonElement;
+    firstV3Btn.click();
+    researchFixture.detectChanges();
+
+    expect(expandSpy).not.toHaveBeenCalled();
+    const modal = researchFixture.nativeElement.querySelector(
+      '[data-testid="superadmin-mechanics-modal"]',
+    ) as HTMLElement;
+    expect(modal).toBeTruthy();
+    expect(modal.textContent).toContain('Spielmechanik v3');
+    expect(modal.textContent).toContain('DEFAULT_ROUNDS / totalRounds');
+    expect(modal.textContent).toContain('totalRounds / DEFAULT_ROUNDS');
+    expect(modal.querySelector('[data-testid="superadmin-mechanics-download-btn"]')).toBeTruthy();
+    expect(modal.querySelectorAll('[data-testid="superadmin-mechanics-rule-section"]').length).toBe(12);
+
+    // 4. Selecting comparison version renders identical v3 <-> v3 and legacy v2 graceful notice
+    const compareSelect = modal.querySelector(
+      '[data-testid="superadmin-mechanics-compare-select"]',
+    ) as HTMLSelectElement;
+    compareSelect.value = '3';
+    compareSelect.dispatchEvent(new Event('change'));
+    researchFixture.detectChanges();
+
+    const identicalEl = modal.querySelector('[data-testid="superadmin-mechanics-diff-identical"]') as HTMLElement;
+    expect(identicalEl).toBeTruthy();
+    expect(identicalEl.textContent).toContain('Identische Version – keine Unterschiede.');
+
+    compareSelect.value = '2';
+    compareSelect.dispatchEvent(new Event('change'));
+    researchFixture.detectChanges();
+
+    const unavailableEl = modal.querySelector('[data-testid="superadmin-mechanics-diff-unavailable"]') as HTMLElement;
+    expect(unavailableEl).toBeTruthy();
+    expect(unavailableEl.textContent).toContain('ab v3 verfügbar');
+
+    // Escape dismisses modal
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    researchFixture.detectChanges();
+    expect(researchFixture.nativeElement.querySelector('[data-testid="superadmin-mechanics-modal"]')).toBeNull();
+
+    // Opening legacy v2 shows fallback notice and close button dismisses modal
+    const refreshedVersionBtns = Array.from(
+      researchFixture.nativeElement.querySelectorAll('[data-testid="superadmin-research-version-btn"]'),
+    ) as HTMLButtonElement[];
+    refreshedVersionBtns[2].click();
+    researchFixture.detectChanges();
+
+    const legacyModal = researchFixture.nativeElement.querySelector(
+      '[data-testid="superadmin-mechanics-modal"]',
+    ) as HTMLElement;
+    expect(legacyModal).toBeTruthy();
+    expect(legacyModal.querySelector('[data-testid="superadmin-mechanics-legacy-notice"]')).toBeTruthy();
+    expect(legacyModal.querySelector('[data-testid="superadmin-mechanics-download-btn"]')).toBeNull();
+
+    const closeBtn = legacyModal.querySelector('[data-testid="superadmin-mechanics-close-btn"]') as HTMLButtonElement;
+    closeBtn.click();
+    researchFixture.detectChanges();
+    expect(researchFixture.nativeElement.querySelector('[data-testid="superadmin-mechanics-modal"]')).toBeNull();
   });
 });

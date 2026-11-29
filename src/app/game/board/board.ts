@@ -31,6 +31,7 @@ import { type LeaderboardEntry, RoundResultModal } from '../round-result-modal/r
 import { type RoundSettings, RoundSettingsModal } from '../round-settings-modal/round-settings-modal';
 import { TourService } from '../tour.service';
 import { BoardHudComponent } from './components/board-hud';
+import { pickRandomStarterPreset } from './starter-presets';
 
 @Component({
   selector: 'app-board',
@@ -1107,6 +1108,48 @@ export class Board implements OnInit, OnDestroy {
 
   cancelEmptyRoundConfirm() {
     this.showEmptyRoundConfirmModal = false;
+  }
+
+  get canApplyStarterPreset(): boolean {
+    return (
+      this.viewingRound === 0 &&
+      !this.isReadOnly &&
+      !this.isSubmitted &&
+      this.gameDifficulty !== 'hard' &&
+      this.parcels.length > 0 &&
+      this.parcels.every((p) => p.crop === 'Fallow')
+    );
+  }
+
+  applyStarterPreset(): void {
+    if (!this.canApplyStarterPreset) return;
+
+    const preset = pickRandomStarterPreset();
+    this.gameService.updateParcelDecisions(preset.parcels, this.gameId);
+
+    if (this.gameId.startsWith('local-') && this.quickGameFirstPlantTrackedGameId !== this.gameId) {
+      this.quickGameFirstPlantTrackedGameId = this.gameId;
+      this.telemetry.trackEvent('quick_game_first_plant');
+    }
+    this.telemetry.trackEvent('quick_game_starter_applied');
+
+    if (this.activeHint === 'plant') {
+      this.dismissActiveHint();
+    } else {
+      this.markHintDone('plant');
+    }
+
+    if (this.showWelcomeModal) {
+      this.showWelcomeModal = false;
+      this.tourService.markTourAsSeen();
+      if (typeof window !== 'undefined' && this.gameId) {
+        localStorage.setItem(`soil_welcome_seen_${this.gameId}`, 'true');
+      }
+    }
+    this.showEmptyRoundConfirmModal = false;
+    this.selectedIndices = new Set();
+    this.showFeedbackToast(`Beispiel-Start „${preset.label}“ angelegt – du kannst jedes Feld noch frei ändern.`);
+    this.cdr.detectChanges();
   }
 
   confirmEmptyRoundProceed() {

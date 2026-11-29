@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { request as httpRequest, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { app } from './server';
 
@@ -185,5 +185,45 @@ describe('SSR & Canonical Express Server Routing (src/server.ts)', () => {
     const postResearchRes = await fetch(`${baseUrl}/api/research`, { method: 'POST' });
     expect(postResearchRes.status).toBe(405);
     expect(postResearchRes.headers.get('allow')).toBe('GET, HEAD, OPTIONS');
+  });
+
+  it('sends X-Robots-Tag: noindex, follow on proxied /api/research, /api/mcp, and /mcp endpoints', async () => {
+    const originalFetch = globalThis.fetch;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (new URL(url).hostname === 'europe-west4-soil-602ea.cloudfunctions.net') {
+        return Promise.resolve(
+          new Response(JSON.stringify({ ok: true }), {
+            status: 200,
+            headers: { 'content-type': 'application/json; charset=utf-8' },
+          }),
+        );
+      }
+      return originalFetch(input, init);
+    });
+
+    try {
+      const researchRes = await fetch(`${baseUrl}/api/research?limit=1`);
+      expect(researchRes.status).toBe(200);
+      expect(researchRes.headers.get('x-robots-tag')).toBe('noindex, follow');
+
+      const apiMcpRes = await fetch(`${baseUrl}/api/mcp`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      });
+      expect(apiMcpRes.status).toBe(200);
+      expect(apiMcpRes.headers.get('x-robots-tag')).toBe('noindex, follow');
+
+      const mcpRes = await fetch(`${baseUrl}/mcp`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }),
+      });
+      expect(mcpRes.status).toBe(200);
+      expect(mcpRes.headers.get('x-robots-tag')).toBe('noindex, follow');
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

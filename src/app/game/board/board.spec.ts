@@ -73,6 +73,8 @@ describe('Board', () => {
             yield: 0,
           })),
       updateParcelDecision: () => {},
+      updateParcelDecisions: vi.fn(),
+      hasPendingParcelDecisions: () => false,
       submitDecision: (_gameId: string, _decision: any) => Promise.resolve({ status: 'calculated' }),
       submitRound: (_gameId: string) => Promise.resolve(),
       loadGame: (_gameId: string) =>
@@ -857,5 +859,88 @@ describe('Board', () => {
     expect(component.showFeedbackModal).toBe(false);
     expect(component.feedbackSuccessToast).toBe('Vielen Dank für dein Feedback!');
     expect(trackSpy).toHaveBeenCalledWith('feedback_submitted');
+  });
+
+  it('should expose canApplyStarterPreset only on empty Round 0 when not hard, submitted, or read-only', () => {
+    component.parcels = Array.from({ length: 40 }, (_, i) => ({
+      index: i,
+      crop: 'Fallow',
+      soil: 100,
+      nutrition: 100,
+      yield: 0,
+    }));
+    component.viewingRound = 0;
+    component.isReadOnly = false;
+    component.isSubmitted = false;
+    expect(component.canApplyStarterPreset).toBe(true);
+
+    // Hidden on hard difficulty
+    const diffSpy = vi.spyOn(component, 'gameDifficulty', 'get').mockReturnValue('hard');
+    expect(component.canApplyStarterPreset).toBe(false);
+    diffSpy.mockReturnValue('normal');
+    expect(component.canApplyStarterPreset).toBe(true);
+
+    // Hidden once any parcel is planted
+    component.parcels[0] = { ...component.parcels[0], crop: 'Wheat' };
+    expect(component.canApplyStarterPreset).toBe(false);
+    component.parcels[0] = { ...component.parcels[0], crop: 'Fallow' };
+
+    // Hidden in later rounds or read-only/submitted states
+    component.viewingRound = 1;
+    expect(component.canApplyStarterPreset).toBe(false);
+    component.viewingRound = 0;
+    component.isSubmitted = true;
+    expect(component.canApplyStarterPreset).toBe(false);
+    component.isSubmitted = false;
+    component.isReadOnly = true;
+    expect(component.canApplyStarterPreset).toBe(false);
+  });
+
+  it('should apply randomized Round-1 starter preset via batch update, close modals, not submit, and track telemetry', () => {
+    const gameService = TestBed.inject(GameService);
+    const telemetry = TestBed.inject(TelemetryService);
+    const batchSpy = vi.spyOn(gameService, 'updateParcelDecisions');
+    const submitSpy = vi.spyOn(gameService, 'submitDecision');
+    const trackSpy = vi.spyOn(telemetry, 'trackEvent');
+
+    component.parcels = Array.from({ length: 40 }, (_, i) => ({
+      index: i,
+      crop: 'Fallow',
+      soil: 100,
+      nutrition: 100,
+      yield: 0,
+    }));
+    component.gameId = 'local-starter-test';
+    component.viewingRound = 0;
+    component.isReadOnly = false;
+    component.isSubmitted = false;
+    component.showWelcomeModal = true;
+    component.showEmptyRoundConfirmModal = true;
+    fixture.changeDetectorRef.detectChanges();
+
+    const welcomeBtn = fixture.nativeElement.querySelector(
+      '[data-testid="welcome-starter-preset-btn"]',
+    ) as HTMLButtonElement;
+    const emptyRoundBtn = fixture.nativeElement.querySelector(
+      '[data-testid="empty-round-starter-preset-btn"]',
+    ) as HTMLButtonElement;
+    expect(welcomeBtn).toBeTruthy();
+    expect(emptyRoundBtn).toBeTruthy();
+
+    welcomeBtn.click();
+
+    expect(batchSpy).toHaveBeenCalledTimes(1);
+    const [appliedParcels, appliedGameId] = batchSpy.mock.calls[0];
+    expect(appliedGameId).toBe('local-starter-test');
+    expect(Object.keys(appliedParcels)).toHaveLength(40);
+    expect(Object.values(appliedParcels).some((crop) => crop !== 'Fallow')).toBe(true);
+
+    expect(component.showWelcomeModal).toBe(false);
+    expect(component.showEmptyRoundConfirmModal).toBe(false);
+    expect(submitSpy).not.toHaveBeenCalled();
+    expect(trackSpy).toHaveBeenCalledWith('quick_game_first_plant');
+    expect(trackSpy).toHaveBeenCalledWith('quick_game_starter_applied');
+    expect(component.feedbackSuccessToast).toContain('Beispiel-Start');
+    expect(component.feedbackSuccessToast).toContain('du kannst jedes Feld noch frei ändern');
   });
 });

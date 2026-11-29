@@ -30,6 +30,7 @@ const QUICK_GAME_ROUND_EVENTS = Array.from({ length: 20 }, (_, i) => `quick_game
 export const ALLOWED_TELEMETRY_EVENTS = new Set<string>([
   'quick_game_started',
   'quick_game_first_plant',
+  'quick_game_starter_applied',
   ...QUICK_GAME_ROUND_EVENTS,
   'quick_game_finished',
   'quick_game_deleted',

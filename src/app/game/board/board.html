@@ -1470,7 +1470,7 @@
               </div>
             </div>
 
-            <div class="flex items-center justify-end gap-2.5">
+            <div class="flex flex-wrap items-center justify-end gap-2.5">
               <button
                 type="button"
                 data-testid="welcome-start-tour-btn"
@@ -1479,6 +1479,16 @@
               >
                 Tour starten
               </button>
+              @if (canApplyStarterPreset) {
+                <button
+                  type="button"
+                  data-testid="welcome-starter-preset-btn"
+                  (click)="applyStarterPreset()"
+                  class="px-3.5 py-2 bg-gray-800 hover:bg-gray-700 text-emerald-300 text-xs font-bold rounded-lg border border-emerald-500/50 transition-colors cursor-pointer"
+                >
+                  Beispiel-Start anlegen
+                </button>
+              }
               <button
                 type="button"
                 data-testid="welcome-close-btn"
@@ -1514,7 +1524,7 @@
             <p class="text-xs sm:text-sm text-slate-300 mt-2 leading-relaxed">
               Alle Felder sind aktuell noch Brachland. Möchtest du das Jahr trotzdem beenden?
             </p>
-            <div class="flex items-center justify-end gap-2.5 mt-5">
+            <div class="flex flex-wrap items-center justify-end gap-2.5 mt-5">
               <button
                 type="button"
                 data-testid="empty-round-cancel-btn"
@@ -1523,6 +1533,16 @@
               >
                 Zurück zum Acker
               </button>
+              @if (canApplyStarterPreset) {
+                <button
+                  type="button"
+                  data-testid="empty-round-starter-preset-btn"
+                  (click)="applyStarterPreset()"
+                  class="px-3.5 py-2 bg-gray-800 hover:bg-gray-700 text-emerald-300 text-xs font-bold rounded-lg border border-emerald-500/50 transition-colors cursor-pointer"
+                >
+                  Beispiel-Start anlegen
+                </button>
+              }
               <button
                 type="button"
                 data-testid="empty-round-proceed-btn"

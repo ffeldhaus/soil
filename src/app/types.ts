@@ -436,6 +436,7 @@ export type QuickGameRoundEventName =
 export type TelemetryEventName =
   | 'quick_game_started'
   | 'quick_game_first_plant'
+  | 'quick_game_starter_applied'
   | QuickGameRoundEventName
   | 'quick_game_finished'
   | 'quick_game_deleted'

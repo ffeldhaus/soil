@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unpublished]
+### Added
+- **Spielmechanik-Versionsanzeige, Filter & Spezifikations-/Vergleichs-Modal unter `/admin/super`** (`src/app/admin/super-admin/components/super-admin-research.*`, `src/app/admin/super-admin/super-admin.spec.ts`): Im Forschungsdaten-Tab wird nun für jedes abgeschlossene Spiel die Spielmechanik-Version (`v3` / `v2`) angezeigt und lässt sich per Dropdown filtern; ein Klick auf die Version öffnet die rein deklarative Spielmechanik-Beschreibung (inkl. JSON-Export) samt direktem Versionsvergleich zu anderen Mechanik-Versionen.
+- **Zufällige gleichwertige Runde-1-Startvarianten & Telemetrie** (`src/app/game/board/starter-presets.*`, `src/app/game/board/board.*`, `src/app/game/game.service.ts`, `src/app/types.ts`, `src/app/shared/telemetry.service.ts`, `functions/src/telemetry.service.ts`, `src/app/admin/super-admin/components/super-admin-stats.ts`): Optionaler Button *„Beispiel-Start anlegen“* im Willkommens- und „Noch nichts angebaut“-Modal (Runde 0, nicht auf `hard`), der per atomarem Batch-Update zufällig eine von 5 ausgewogenen, ertragsseitig gleichwertigen 40-Parzellen-Startvarianten anlegt (alle Felder bleiben vor Rundenende frei änderbar) und anonym über `quick_game_starter_applied` erfasst wird.
+
+### Changed
+- **SEO-Header für öffentliche Forschungs-APIs** (`src/server.ts`, `src/server.spec.ts`): Proxied Antworten unter `/api/research`, `/api/mcp` und `/mcp` senden nun `X-Robots-Tag: noindex, follow`, sodass rohe JSON-/CSV-Endpunkte nicht neben der indexierten `/research`-Seite in Suchergebnissen erscheinen.
+
 ## [3.6.0] - 2026-11-29
 ### Added
 - **Major-Version-Spielmechanik-Registry (`v3`), Persistenz in Forschungsdaten & Programmatischer Versionsvergleich** (`src/app/mechanics-registry.ts`, `functions/src/mechanics-registry.ts`, `src/app/types.ts`, `src/app/game/engine/local-game.service.ts`, `functions/src/index.ts`, `functions/src/research.service.ts`, `src/app/research/*`, `public/llms.txt`, `AGENTS.md`): Neue rein zustandsbeschreibende Mechanik-Spezifikation für Version `3` (`CURRENT_MECHANICS_VERSION = 3`, gekoppelt an die Major-Version in `package.json`), Persistenz von `mechanicsVersion` in lokalen und Cloud-Spielen sowie `research_games` (inkl. deterministischer Altspiel-Zuordnung `v2`/`v3`, neuer CSV-Spalte und `versionBreakdown`), separates `MECHANICS_CHANGELOG` + `compareMechanicsVersions()`, neue REST-Endpunkte (`?resource=mechanics`, `?resource=mechanics-diff&from=&to=`, `?mechanicsVersion=`), neue MCP-Tools (`list_mechanics_versions`, `get_mechanics_spec`, `compare_mechanics_versions`) & Resources (`soil://research/mechanics/*`) sowie Versions-Filter, Spezifikations-Export und Vergleichs-UI unter `/research`.
