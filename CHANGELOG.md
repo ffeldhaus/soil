@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unpublished]
+## [3.6.0] - 2026-11-29
 ### Added
 - **Major-Version-Spielmechanik-Registry (`v3`), Persistenz in Forschungsdaten & Programmatischer Versionsvergleich** (`src/app/mechanics-registry.ts`, `functions/src/mechanics-registry.ts`, `src/app/types.ts`, `src/app/game/engine/local-game.service.ts`, `functions/src/index.ts`, `functions/src/research.service.ts`, `src/app/research/*`, `public/llms.txt`, `AGENTS.md`): Neue rein zustandsbeschreibende Mechanik-Spezifikation für Version `3` (`CURRENT_MECHANICS_VERSION = 3`, gekoppelt an die Major-Version in `package.json`), Persistenz von `mechanicsVersion` in lokalen und Cloud-Spielen sowie `research_games` (inkl. deterministischer Altspiel-Zuordnung `v2`/`v3`, neuer CSV-Spalte und `versionBreakdown`), separates `MECHANICS_CHANGELOG` + `compareMechanicsVersions()`, neue REST-Endpunkte (`?resource=mechanics`, `?resource=mechanics-diff&from=&to=`, `?mechanicsVersion=`), neue MCP-Tools (`list_mechanics_versions`, `get_mechanics_spec`, `compare_mechanics_versions`) & Resources (`soil://research/mechanics/*`) sowie Versions-Filter, Spezifikations-Export und Vergleichs-UI unter `/research`.
 
