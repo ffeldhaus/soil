@@ -103,6 +103,7 @@ export class SuperAdminComponent implements OnInit {
   researchTotalPages = 1;
   researchVersionBreakdown: Record<string, number> = {};
   selectedResearchVersion: number | null = null;
+  excludeLowEngagementResearch = false;
   private researchLoadSeq = 0;
   loadedTabs = new Set<LazySuperAdminTab>();
   isLoadingUsers = false;
@@ -321,6 +322,7 @@ export class SuperAdminComponent implements OnInit {
   private async loadResearchTab(
     page = this.researchPage,
     version: number | null = this.selectedResearchVersion,
+    excludeLowEngagement = this.excludeLowEngagementResearch,
     force = false,
   ): Promise<void> {
     if (this.isLoadingResearchGames && !force) return;
@@ -328,7 +330,10 @@ export class SuperAdminComponent implements OnInit {
     this.isLoadingResearchGames = true;
     this.cdr.detectChanges();
     try {
-      const filters = version !== null ? { mechanicsVersion: version } : undefined;
+      const filtersObj: { mechanicsVersion?: number; excludeLowEngagement?: boolean } = {};
+      if (version !== null) filtersObj.mechanicsVersion = version;
+      if (excludeLowEngagement) filtersObj.excludeLowEngagement = true;
+      const filters = Object.keys(filtersObj).length > 0 ? filtersObj : undefined;
       const researchRes = await this.gameService.getResearchGames(page, this.researchPageSize, filters);
       if (requestId !== this.researchLoadSeq) return;
       this.ngZone.run(() => {
@@ -337,7 +342,7 @@ export class SuperAdminComponent implements OnInit {
         this.researchPage = researchRes.pagination?.page ?? page;
         this.researchTotalPages =
           researchRes.pagination?.totalPages ?? Math.max(1, Math.ceil(this.researchTotal / this.researchPageSize));
-        if (version === null && researchRes.summary?.versionBreakdown) {
+        if (version === null && !excludeLowEngagement && researchRes.summary?.versionBreakdown) {
           this.researchVersionBreakdown = { ...researchRes.summary.versionBreakdown };
         }
         this.loadedTabs.add('research');
@@ -358,13 +363,19 @@ export class SuperAdminComponent implements OnInit {
     const clamped = Math.max(1, Math.min(page, this.researchTotalPages));
     if (clamped === this.researchPage && !this.isLoadingResearchGames) return;
     this.researchPage = clamped;
-    this.loadResearchTab(clamped, this.selectedResearchVersion, true);
+    this.loadResearchTab(clamped, this.selectedResearchVersion, this.excludeLowEngagementResearch, true);
   }
 
   onResearchVersionChange(version: number | null): void {
     this.selectedResearchVersion = version;
     this.researchPage = 1;
-    this.loadResearchTab(1, version, true);
+    this.loadResearchTab(1, version, this.excludeLowEngagementResearch, true);
+  }
+
+  onResearchExcludeLowEngagementChange(exclude: boolean): void {
+    this.excludeLowEngagementResearch = exclude;
+    this.researchPage = 1;
+    this.loadResearchTab(1, this.selectedResearchVersion, exclude, true);
   }
 
   private async loadFeedbackTab(): Promise<void> {

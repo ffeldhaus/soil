@@ -1,10 +1,17 @@
 import { expect } from 'chai';
 import * as sinon from 'sinon';
-import { db, internalGetGameState, internalGetResearchGames, internalGetRoundData } from './index';
+import {
+  db,
+  internalAnonymizeAndUploadForResearch,
+  internalGetGameState,
+  internalGetResearchGames,
+  internalGetRoundData,
+} from './index';
 import {
   buildPublicResearchDataset,
   CSV_COLUMNS,
   checkPublicRateLimit,
+  computeResearchEngagement,
   computeResearchSummary,
   formatResearchGamesAsCsv,
   handleResearchApiHttpRequest,
@@ -788,6 +795,304 @@ describe('Public Research Service, API & MCP Server', () => {
       );
       expect(httpStatus).to.equal(200);
       expect(httpBody.name).to.equal('soil-research-mcp');
+    });
+  });
+
+  describe('Low-Engagement Metrics, Retroactive Hydration & Filtering', () => {
+    function makeParcels(fillCrop: string, overrides: Record<number, string> = {}): Record<string, string> {
+      const parcels: Record<string, string> = {};
+      for (let i = 0; i < 40; i++) {
+        parcels[String(i)] = overrides[i] ?? fillCrop;
+      }
+      return parcels;
+    }
+
+    function makeLowEngagementGame(id: string) {
+      // 5 rounds where parcels only change once (5 slots changed) -> low engagement
+      const baseParcels = makeParcels('Wheat');
+      const slightlyChanged = makeParcels('Wheat', { 0: 'Corn', 1: 'Corn', 2: 'Corn', 3: 'Corn', 4: 'Corn' });
+      return {
+        id,
+        name: 'Low Engagement Game',
+        status: 'finished',
+        currentRoundNumber: 5,
+        mechanicsVersion: 3,
+        settings: { length: 5, difficulty: 'normal', playerLabel: 'Team' },
+        config: { numPlayers: 1, numRounds: 5, numAi: 0, advancedPricingEnabled: false },
+        createdAt: '2026-11-10T10:00:00.000Z',
+        updatedAt: '2026-11-10T11:00:00.000Z',
+        players: {
+          [`player-${id}-1`]: {
+            uid: `player-${id}-1`,
+            displayName: 'Team 1',
+            isAi: false,
+            playerNumber: 1,
+            capital: 90000,
+            currentRound: 5,
+            avgSoil: 80,
+            avgNutrition: 85,
+            history: [1, 2, 3, 4, 5].map((num) => ({
+              number: num,
+              avgSoil: 80,
+              avgNutrition: 85,
+              decision: {
+                machines: 1,
+                organic: false,
+                fertilizer: false,
+                pesticide: false,
+                organisms: false,
+                parcels: num >= 2 ? slightlyChanged : baseParcels,
+              },
+              result: {
+                profit: -2000,
+                capital: 90000,
+                income: 10000,
+                subsidies: 0,
+                events: { weather: 'Normal', vermin: [] },
+              },
+            })),
+          },
+        },
+      };
+    }
+
+    function makeEngagedGame(id: string) {
+      // 5 rounds where 10 parcels rotate every round -> 4 parcelChangeRounds, 40 totalChangedSlots
+      const crops = ['Wheat', 'Fieldbean', 'Potato', 'Barley', 'Rapeseed'];
+      return {
+        id,
+        name: 'Engaged Game',
+        status: 'finished',
+        currentRoundNumber: 5,
+        mechanicsVersion: 3,
+        settings: { length: 5, difficulty: 'normal', playerLabel: 'Team' },
+        config: { numPlayers: 1, numRounds: 5, numAi: 0, advancedPricingEnabled: false },
+        createdAt: '2026-11-11T10:00:00.000Z',
+        updatedAt: '2026-11-11T11:00:00.000Z',
+        players: {
+          [`player-${id}-1`]: {
+            uid: `player-${id}-1`,
+            displayName: 'Team 1',
+            isAi: false,
+            playerNumber: 1,
+            capital: 130000,
+            currentRound: 5,
+            avgSoil: 104,
+            avgNutrition: 100,
+            history: [1, 2, 3, 4, 5].map((num) => {
+              const overrides: Record<number, string> = {};
+              for (let slot = 0; slot < 10; slot++) {
+                overrides[slot] = crops[(num + slot) % crops.length];
+              }
+              return {
+                number: num,
+                avgSoil: 104,
+                avgNutrition: 100,
+                decision: {
+                  machines: 1,
+                  organic: true,
+                  fertilizer: false,
+                  pesticide: false,
+                  organisms: true,
+                  parcels: makeParcels('Wheat', overrides),
+                },
+                result: {
+                  profit: 6000,
+                  capital: 130000,
+                  income: 22000,
+                  subsidies: 3000,
+                  events: { weather: 'Normal', vermin: [] },
+                },
+              };
+            }),
+          },
+        },
+      };
+    }
+
+    it('computes exact engagement metrics and does not flag short 1-2 round fixtures', () => {
+      // Short 1-2 round games in sampleRawResearchGames should NOT be flagged
+      const shortEng = computeResearchEngagement(sampleRawResearchGames[0]);
+      expect(shortEng.roundsPlayed).to.equal(2);
+      expect(shortEng.isLowEngagement).to.be.false;
+
+      const lowGame = makeLowEngagementGame('research_local-low');
+      const lowEng = computeResearchEngagement(lowGame);
+      expect(lowEng).to.deep.equal({
+        roundsPlayed: 5,
+        parcelChangeRounds: 1,
+        decisionChangeRounds: 1,
+        totalChangedSlots: 5,
+        changeRate: 0.25,
+        isLowEngagement: true,
+      });
+
+      const engagedGame = makeEngagedGame('research_local-high');
+      const highEng = computeResearchEngagement(engagedGame);
+      expect(highEng).to.deep.equal({
+        roundsPlayed: 5,
+        parcelChangeRounds: 4,
+        decisionChangeRounds: 4,
+        totalChangedSlots: 40,
+        changeRate: 1,
+        isLowEngagement: false,
+      });
+
+      // Multiplayer: one engaged + one low-engagement human -> NOT low-engagement overall
+      const mixedMulti = {
+        players: {
+          p1: Object.values(lowGame.players)[0],
+          p2: Object.values(engagedGame.players)[0],
+        },
+      };
+      const mixedEng = computeResearchEngagement(mixedMulti);
+      expect(mixedEng.isLowEngagement).to.be.false;
+      expect(mixedEng.parcelChangeRounds).to.equal(4);
+      expect(mixedEng.totalChangedSlots).to.equal(40);
+    });
+
+    it('hydrates engagement retroactively and filters excludeLowEngagement across callable, REST, CSV & MCP', async () => {
+      const lowGame = makeLowEngagementGame('research_local-low');
+      const engagedGame = makeEngagedGame('research_local-high');
+      stubResearchFirestore([lowGame as any, engagedGame as any]);
+
+      // Retroactive hydration via sanitizeResearchGameForPublic
+      const sanitizedLow = sanitizeResearchGameForPublic(lowGame);
+      expect(sanitizedLow.isLowEngagement).to.be.true;
+      expect(sanitizedLow.engagement.parcelChangeRounds).to.equal(1);
+
+      // Unfiltered dataset includes both and reports lowEngagementGames in summary
+      const unfiltered = await internalGetResearchGames({ data: { page: 1, pageSize: 1 } });
+      expect(unfiltered.total).to.equal(2);
+      expect(unfiltered.pagination.totalPages).to.equal(2);
+      expect(unfiltered.summary.lowEngagementGames).to.equal(1);
+
+      // excludeLowEngagement filters BEFORE pagination so total & paging are exact
+      const filtered = await internalGetResearchGames({
+        data: { page: 1, pageSize: 1, excludeLowEngagement: true },
+      });
+      expect(filtered.total).to.equal(1);
+      expect(filtered.pagination.totalPages).to.equal(1);
+      expect(filtered.games).to.have.length(1);
+      expect(filtered.games[0].id).to.equal('research_local-high');
+      expect(filtered.summary.lowEngagementGames).to.equal(0);
+
+      // CSV includes trailing engagement columns
+      expect(CSV_COLUMNS.slice(-3)).to.deep.equal(['is_low_engagement', 'parcel_change_rounds', 'total_changed_slots']);
+      const csv = formatResearchGamesAsCsv([lowGame]);
+      const csvLines = csv.split('\n');
+      expect(csvLines[0].endsWith('is_low_engagement,parcel_change_rounds,total_changed_slots')).to.be.true;
+      expect(csvLines[1].endsWith(',true,1,5')).to.be.true;
+
+      // REST API ?excludeLowEngagement=true (JSON & CSV)
+      const createRes = () => {
+        const res: any = {
+          statusCode: 200,
+          headers: {} as Record<string, string>,
+          body: undefined as any,
+          setHeader(k: string, v: string) {
+            res.headers[k] = v;
+          },
+          status(code: number) {
+            res.statusCode = code;
+            return res;
+          },
+          json(payload: any) {
+            res.body = payload;
+            return res;
+          },
+          send(payload: any) {
+            res.body = payload;
+            return res;
+          },
+        };
+        return res;
+      };
+
+      const restJsonRes = createRes();
+      await handleResearchApiHttpRequest(db, { method: 'GET', query: { excludeLowEngagement: 'true' } }, restJsonRes);
+      expect(restJsonRes.statusCode).to.equal(200);
+      expect(restJsonRes.body.total).to.equal(1);
+      expect(restJsonRes.body.games[0].id).to.equal('research_local-high');
+
+      const restCsvRes = createRes();
+      await handleResearchApiHttpRequest(
+        db,
+        { method: 'GET', query: { format: 'csv', excludeLowEngagement: '1' } },
+        restCsvRes,
+      );
+      expect(restCsvRes.statusCode).to.equal(200);
+      expect(restCsvRes.body).to.include('research_local-high');
+      expect(restCsvRes.body).to.not.include('research_local-low');
+
+      // MCP list_research_games & get_research_summary with excludeLowEngagement
+      const mcpListRes = await processMcpJsonRpc(db, {
+        jsonrpc: '2.0',
+        id: 91,
+        method: 'tools/call',
+        params: { name: 'list_research_games', arguments: { excludeLowEngagement: true } },
+      });
+      const parsedList = JSON.parse(mcpListRes.result.content[0].text);
+      expect(parsedList.total).to.equal(1);
+      expect(parsedList.games[0].id).to.equal('research_local-high');
+
+      const mcpSummaryRes = await processMcpJsonRpc(db, {
+        jsonrpc: '2.0',
+        id: 92,
+        method: 'tools/call',
+        params: { name: 'get_research_summary', arguments: { excludeLowEngagement: true } },
+      });
+      const parsedSummary = JSON.parse(mcpSummaryRes.result.content[0].text);
+      expect(parsedSummary.summary.totalGames).to.equal(1);
+    });
+
+    it('persists engagement and isLowEngagement on internalAnonymizeAndUploadForResearch', async () => {
+      const lowGame = makeLowEngagementGame('local-upload-low');
+      const savedDocs: any[] = [];
+
+      const collectionStub = sandbox.stub(db, 'collection');
+      const researchCollectionMock = {
+        where: sandbox.stub().returns({
+          limit: sandbox.stub().returns({
+            get: sandbox.stub().resolves({ empty: true, docs: [] }),
+          }),
+        }),
+        doc: sandbox.stub().callsFake((id: string) => ({
+          id,
+          collection: sandbox.stub().returns({
+            doc: sandbox.stub().callsFake((roundId: string) => ({ id: roundId })),
+          }),
+        })),
+      };
+      collectionStub.withArgs('research_games').returns(researchCollectionMock as any);
+      collectionStub.withArgs('system_metadata').returns({
+        doc: sandbox.stub().returns({ id: 'analysis' }),
+      } as any);
+
+      sandbox.stub(db, 'runTransaction').callsFake(async (fn: any) => {
+        const tx = {
+          get: sandbox.stub().resolves({ data: () => ({ gameCount: 0 }) }),
+          set: sandbox.stub().callsFake((ref: any, data: any) => {
+            if (ref?.id?.startsWith('research_')) {
+              savedDocs.push(data);
+            }
+          }),
+        };
+        return await fn(tx);
+      });
+
+      const res = await internalAnonymizeAndUploadForResearch(lowGame, {});
+      expect(res.status).to.equal('uploaded');
+      expect(savedDocs).to.have.length(1);
+      expect(savedDocs[0].isLowEngagement).to.be.true;
+      expect(savedDocs[0].engagement).to.deep.equal({
+        roundsPlayed: 5,
+        parcelChangeRounds: 1,
+        decisionChangeRounds: 1,
+        totalChangedSlots: 5,
+        changeRate: 0.25,
+        isLowEngagement: true,
+      });
     });
   });
 });

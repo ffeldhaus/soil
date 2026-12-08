@@ -779,11 +779,11 @@ describe('Board', () => {
     expect(advisorEl?.textContent?.trim()).toBe('');
   });
 
-  it('should expand Game-End feedback form on 1-click star, track telemetry, handle inline error, and submit category cleanly', async () => {
+  it('should immediately save star rating on 1-click, reuse ratingToken on update/comment submit, and handle inline error', async () => {
     const gameService = TestBed.inject(GameService);
     const telemetry = TestBed.inject(TelemetryService);
     const trackSpy = vi.spyOn(telemetry, 'trackEvent');
-    const submitSpy = vi.spyOn(gameService, 'submitFeedback').mockRejectedValueOnce(new Error('Offline'));
+    const submitSpy = vi.spyOn(gameService, 'submitFeedback').mockResolvedValue(undefined);
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
     component.showGameEndModal = true;
@@ -793,18 +793,48 @@ describe('Board', () => {
     const star4 = fixture.nativeElement.querySelector('[data-testid="game-end-star-4"]') as HTMLButtonElement;
     expect(star4).toBeTruthy();
     star4.click();
+    await Promise.resolve();
+    await Promise.resolve();
     fixture.changeDetectorRef.detectChanges();
 
     expect(component.feedback.rating).toBe(4);
     expect(component.showGameEndFeedbackForm).toBe(true);
+    expect(component.savedStarRating).toBe(4);
+    expect(component.isSavingStarRating).toBe(false);
     expect(trackSpy).toHaveBeenCalledWith('feedback_opened');
+    expect(trackSpy.mock.calls.filter(([ev]) => ev === 'feedback_submitted')).toHaveLength(1);
+    expect(submitSpy).toHaveBeenCalledTimes(1);
 
-    // Subsequent star clicks do not double-emit feedback_opened
+    const firstPayload = submitSpy.mock.calls[0][0] as { ratingToken?: string; rating: number; comment: string };
+    expect(firstPayload.rating).toBe(4);
+    expect(firstPayload.comment).toBe('');
+    expect(firstPayload.ratingToken).toMatch(/^[a-zA-Z0-9_-]{16,128}$/);
+
+    const statusEl = fixture.nativeElement.querySelector('[data-testid="game-end-rating-status"]') as HTMLElement;
+    expect(statusEl?.textContent).toContain('Bewertung gespeichert (4/5)');
+
+    // Subsequent star click overwrites via same ratingToken and does not double-count telemetry
     component.selectGameEndRating(5);
-    expect(trackSpy.mock.calls.filter(([ev]) => ev === 'feedback_opened')).toHaveLength(1);
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.changeDetectorRef.detectChanges();
 
+    expect(component.savedStarRating).toBe(5);
+    expect(trackSpy.mock.calls.filter(([ev]) => ev === 'feedback_opened')).toHaveLength(1);
+    expect(trackSpy.mock.calls.filter(([ev]) => ev === 'feedback_submitted')).toHaveLength(1);
+    expect(submitSpy).toHaveBeenCalledTimes(2);
+    expect(submitSpy.mock.calls[1][0]).toEqual({
+      category: 'other',
+      rating: 5,
+      comment: '',
+      ratingToken: firstPayload.ratingToken,
+    });
+
+    // Optional comment form submit handles inline error cleanly and retries with the same ratingToken
+    submitSpy.mockRejectedValueOnce(new Error('Offline'));
     component.feedback.category = 'mechanics';
     component.feedback.comment = 'Tolle Fruchtfolge-Mechanik!';
+    component.feedback.email = 'lehrkraft@schule.de';
     component.onFeedbackSubmit();
     await Promise.resolve();
     await Promise.resolve();
@@ -825,10 +855,55 @@ describe('Board', () => {
       category: 'mechanics',
       rating: 5,
       comment: 'Tolle Fruchtfolge-Mechanik!',
+      email: 'lehrkraft@schule.de',
+      ratingToken: firstPayload.ratingToken,
     });
     expect(component.feedbackSubmitted).toBe(true);
     expect(component.gameEndFeedbackError).toBeNull();
-    expect(trackSpy).toHaveBeenCalledWith('feedback_submitted');
+    expect(trackSpy.mock.calls.filter(([ev]) => ev === 'feedback_submitted')).toHaveLength(1);
+  });
+
+  it('should serialize rapid Game-End star clicks (3 -> 4 -> 5) with latest-wins queue and no race conditions', async () => {
+    const gameService = TestBed.inject(GameService);
+    const resolvers: Array<() => void> = [];
+    const submitSpy = vi.spyOn(gameService, 'submitFeedback').mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+
+    component.selectGameEndRating(3);
+    component.selectGameEndRating(4);
+    component.selectGameEndRating(5);
+
+    // Only the first request is dispatched immediately while in flight
+    expect(submitSpy).toHaveBeenCalledTimes(1);
+    expect(submitSpy.mock.calls[0][0].rating).toBe(3);
+    expect(component.isSavingStarRating).toBe(true);
+
+    const token = submitSpy.mock.calls[0][0].ratingToken;
+    expect(token).toBeTruthy();
+
+    // Resolving the first request dispatches one follow-up with the latest star (5), skipping stale 4
+    resolvers.shift()?.();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(submitSpy).toHaveBeenCalledTimes(2);
+    expect(submitSpy.mock.calls[1][0]).toEqual({
+      category: 'other',
+      rating: 5,
+      comment: '',
+      ratingToken: token,
+    });
+
+    resolvers.shift()?.();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(component.isSavingStarRating).toBe(false);
+    expect(component.savedStarRating).toBe(5);
   });
 
   it('should handle HUD/drawer modal feedback error inline and show success toast on submit', async () => {

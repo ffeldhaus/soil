@@ -67,12 +67,14 @@ export class SuperAdminResearchComponent {
   @Input() totalPages = 1;
   @Input() versionBreakdown: Record<string, number> | null = null;
   @Input() selectedMechanicsVersion: number | null = null;
+  @Input() excludeLowEngagement = false;
   @Input() isLoading = false;
 
   @Output() toggleGameExpansion = new EventEmitter<string>();
   @Output() viewAsPlayer = new EventEmitter<{ gameId: string; playerUid: string }>();
   @Output() pageChange = new EventEmitter<number>();
   @Output() versionFilterChange = new EventEmitter<number | null>();
+  @Output() excludeLowEngagementChange = new EventEmitter<boolean>();
 
   readonly currentMechanicsVersion = CURRENT_MECHANICS_VERSION;
   readonly mechanicsRegistry = listMechanicsVersions();
@@ -125,10 +127,18 @@ export class SuperAdminResearchComponent {
   }
 
   get filteredResearchGames(): Game[] {
-    if (this.isServerPaginated || this.selectedMechanicsVersion === null) {
+    if (this.isServerPaginated) {
       return this.researchGames;
     }
-    return this.researchGames.filter((game) => this.getMechanicsVersion(game) === this.selectedMechanicsVersion);
+    return this.researchGames.filter((game) => {
+      if (this.selectedMechanicsVersion !== null && this.getMechanicsVersion(game) !== this.selectedMechanicsVersion) {
+        return false;
+      }
+      if (this.excludeLowEngagement && game.isLowEngagement) {
+        return false;
+      }
+      return true;
+    });
   }
 
   get displayTotalCount(): number {
@@ -292,6 +302,20 @@ export class SuperAdminResearchComponent {
     }
     this.selectedMechanicsVersion = nextVersion;
     this.versionFilterChange.emit(nextVersion);
+  }
+
+  onExcludeLowEngagementChange(checked: boolean): void {
+    this.excludeLowEngagement = checked;
+    this.excludeLowEngagementChange.emit(checked);
+  }
+
+  getLowEngagementTooltip(game: Game): string {
+    const eng = game.engagement;
+    if (!eng) {
+      return 'Wenig Interaktion im Spielverlauf erkannt';
+    }
+    const slotLabel = eng.totalChangedSlots === 1 ? 'geändertes Feld' : 'geänderte Felder';
+    return `${eng.parcelChangeRounds} Parzellenwechsel, ${eng.totalChangedSlots} ${slotLabel}`;
   }
 
   goToPage(page: number): void {

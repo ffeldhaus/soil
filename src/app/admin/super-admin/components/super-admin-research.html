@@ -7,6 +7,16 @@
       <p class="text-xs text-gray-400 mt-0.5">Anonymisierte Spielverläufe zur wissenschaftlichen Auswertung</p>
     </div>
     <div class="flex flex-wrap items-center gap-3">
+      <label class="inline-flex items-center gap-2 text-xs text-gray-200 cursor-pointer select-none">
+        <input
+          type="checkbox"
+          data-testid="superadmin-research-exclude-low-engagement"
+          [ngModel]="excludeLowEngagement"
+          (ngModelChange)="onExcludeLowEngagementChange($event)"
+          class="rounded bg-gray-900 border-gray-700 text-emerald-600 focus:ring-emerald-500"
+        />
+        <span>Wenig Interaktion ausblenden</span>
+      </label>
       <select
         data-testid="superadmin-research-version-filter"
         aria-label="Spielmechanik-Version filtern"
@@ -20,7 +30,7 @@
         }
       </select>
       <span data-testid="superadmin-research-count" class="text-xs font-mono tabular-nums text-gray-400">
-        @if (selectedMechanicsVersion !== null && unfilteredTotalCount > 0) {
+        @if ((selectedMechanicsVersion !== null || excludeLowEngagement) && unfilteredTotalCount > 0) {
           {{ displayTotalCount }} / {{ unfilteredTotalCount }} Datensätze
         } @else {
           {{ displayTotalCount }} Datensätze
@@ -72,6 +82,13 @@
                   <span class="px-1.5 py-0.5 bg-sky-950 text-sky-300 text-[10px] font-mono rounded border border-sky-800 uppercase">Cloud</span>
                 } @else {
                   <span class="px-1.5 py-0.5 bg-emerald-950 text-emerald-300 text-[10px] font-mono rounded border border-emerald-800 uppercase">Lokal</span>
+                }
+                @if (game.isLowEngagement) {
+                  <span
+                    data-testid="superadmin-research-low-engagement-badge"
+                    [title]="getLowEngagementTooltip(game)"
+                    class="px-1.5 py-0.5 bg-amber-950 text-amber-300 text-[10px] font-mono rounded border border-amber-800"
+                  >Wenig Interaktion</span>
                 }
               </div>
               <div class="text-xs text-gray-500 font-mono tabular-nums mt-0.5">{{ game.id }}</div>

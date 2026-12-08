@@ -1301,4 +1301,142 @@ describe('SuperAdminComponent', () => {
     expect(fixture.nativeElement.querySelectorAll('[data-testid="superadmin-user-row"]').length).toBe(15);
     expect(paginationEl.textContent).toContain('Zeige 1–15 von 22');
   });
+
+  it('displays low-engagement badge with tooltip and filters low-engagement research games on toggle', async () => {
+    const lowGame: any = {
+      id: 'research_local-low',
+      name: 'Anonymized Game',
+      status: 'finished',
+      sourceType: 'local',
+      mechanicsVersion: 3,
+      currentRoundNumber: 8,
+      settings: { length: 8, difficulty: 'normal' },
+      updatedAt: new Date('2026-11-10T10:00:00Z'),
+      isLowEngagement: true,
+      engagement: {
+        roundsPlayed: 8,
+        parcelChangeRounds: 1,
+        decisionChangeRounds: 1,
+        totalChangedSlots: 12,
+        changeRate: 0.143,
+        isLowEngagement: true,
+      },
+      players: {
+        p1: { uid: 'p1', displayName: 'Team 1', isAi: false, capital: 90000, avgSoil: 80, submittedRound: 8 },
+      },
+    };
+    const activeGame: any = {
+      id: 'research_local-active',
+      name: 'Anonymized Game',
+      status: 'finished',
+      sourceType: 'local',
+      mechanicsVersion: 3,
+      currentRoundNumber: 8,
+      settings: { length: 8, difficulty: 'normal' },
+      updatedAt: new Date('2026-11-11T10:00:00Z'),
+      isLowEngagement: false,
+      engagement: {
+        roundsPlayed: 8,
+        parcelChangeRounds: 7,
+        decisionChangeRounds: 7,
+        totalChangedSlots: 120,
+        changeRate: 1,
+        isLowEngagement: false,
+      },
+      players: {
+        p1: { uid: 'p1', displayName: 'Team 1', isAi: false, capital: 130000, avgSoil: 105, submittedRound: 8 },
+      },
+    };
+
+    gameServiceMock.getResearchGames.mockImplementation(
+      async (page: number, pageSize: number, filters?: { excludeLowEngagement?: boolean }) => {
+        if (filters?.excludeLowEngagement) {
+          return {
+            games: [activeGame],
+            total: 1,
+            pagination: { page, pageSize, total: 1, totalPages: 1 },
+            summary: { versionBreakdown: { v3: 1 }, lowEngagementGames: 0 } as any,
+          };
+        }
+        return {
+          games: [lowGame, activeGame],
+          total: 2,
+          pagination: { page, pageSize, total: 2, totalPages: 1 },
+          summary: { versionBreakdown: { v3: 2 }, lowEngagementGames: 1 } as any,
+        };
+      },
+    );
+
+    const engFixture = TestBed.createComponent(SuperAdminComponent);
+    const engComp = engFixture.componentInstance;
+    engFixture.detectChanges();
+    await engFixture.whenStable();
+    engFixture.detectChanges();
+
+    engComp.selectTab('research');
+    await engFixture.whenStable();
+    engFixture.detectChanges();
+
+    expect(gameServiceMock.getResearchGames).toHaveBeenCalledWith(1, 20, undefined);
+    const badges = engFixture.nativeElement.querySelectorAll(
+      '[data-testid="superadmin-research-low-engagement-badge"]',
+    );
+    expect(badges.length).toBe(1);
+    expect(badges[0].textContent?.trim()).toBe('Wenig Interaktion');
+    expect(badges[0].getAttribute('title')).toBe('1 Parzellenwechsel, 12 geänderte Felder');
+
+    const toggle = engFixture.nativeElement.querySelector(
+      '[data-testid="superadmin-research-exclude-low-engagement"]',
+    ) as HTMLInputElement;
+    expect(toggle).toBeTruthy();
+    toggle.click();
+    await engFixture.whenStable();
+    engFixture.detectChanges();
+
+    expect(gameServiceMock.getResearchGames).toHaveBeenCalledWith(1, 20, { excludeLowEngagement: true });
+    expect(engFixture.nativeElement.querySelectorAll('[data-testid="superadmin-research-row"]').length).toBe(1);
+    expect(
+      engFixture.nativeElement.querySelectorAll('[data-testid="superadmin-research-low-engagement-badge"]').length,
+    ).toBe(0);
+  });
+
+  it('should render star-only feedback entries cleanly without an empty comment box', async () => {
+    gameServiceMock.getAllFeedback.mockResolvedValue([
+      {
+        id: 'rating_abc123',
+        category: 'other',
+        rating: 5,
+        comment: '',
+        status: 'new',
+        createdAt: { seconds: 1710000000, nanoseconds: 0 },
+        updatedAt: { seconds: 1710000000, nanoseconds: 0 },
+      },
+      {
+        id: 'fb_with_comment',
+        category: 'mechanics',
+        rating: 4,
+        comment: 'Sehr hilfreich im Unterricht!',
+        status: 'new',
+        createdAt: { seconds: 1710000000, nanoseconds: 0 },
+        updatedAt: { seconds: 1710000000, nanoseconds: 0 },
+      },
+    ]);
+
+    const fbFixture = TestBed.createComponent(SuperAdminComponent);
+    const fbComp = fbFixture.componentInstance;
+    fbFixture.detectChanges();
+    await fbFixture.whenStable();
+    fbFixture.detectChanges();
+
+    fbComp.selectTab('feedback');
+    await fbFixture.whenStable();
+    fbFixture.detectChanges();
+
+    const starOnlyPlaceholder = fbFixture.nativeElement.querySelector(
+      '[data-testid="feedback-star-only"]',
+    ) as HTMLElement;
+    expect(starOnlyPlaceholder).toBeTruthy();
+    expect(starOnlyPlaceholder.textContent?.trim()).toBe('Nur Sterne-Bewertung (ohne Kommentar)');
+    expect(fbFixture.nativeElement.textContent).toContain('Sehr hilfreich im Unterricht!');
+  });
 });

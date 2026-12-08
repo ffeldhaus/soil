@@ -112,6 +112,17 @@
               />
               <span>Nur Bio-Betriebe (≥ 50 % Bio-Runden)</span>
             </label>
+
+            <label class="inline-flex items-center gap-2 text-gray-200 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                data-testid="filter-exclude-low-engagement"
+                [(ngModel)]="filterExcludeLowEngagement"
+                (change)="onFilterChange()"
+                class="rounded bg-gray-950 border-gray-700 text-emerald-600 focus:ring-emerald-500"
+              />
+              <span>Wenig Interaktion ausblenden</span>
+            </label>
           </div>
 
           <div class="flex items-center gap-3 text-gray-400 font-mono">
@@ -385,7 +396,7 @@
                     (click)="toggleGameExpansion(game.id)"
                   >
                     <td class="py-3 px-3 font-bold text-emerald-400">
-                      <span class="inline-flex items-center gap-2">
+                      <span class="inline-flex flex-wrap items-center gap-2">
                         <span>{{ game.id }}</span>
                         <span
                           data-testid="game-mechanics-version"
@@ -393,6 +404,15 @@
                         >
                           v{{ getGameMechanicsVersion(game) }}
                         </span>
+                        @if (game.isLowEngagement) {
+                          <span
+                            data-testid="game-low-engagement-badge"
+                            [title]="getLowEngagementTooltip(game)"
+                            class="px-1.5 py-0.5 text-[11px] font-mono font-normal bg-amber-950 text-amber-300 border border-amber-800 rounded"
+                          >
+                            Wenig Interaktion
+                          </span>
+                        }
                       </span>
                     </td>
                     <td class="py-3 px-3 font-sans text-gray-200">{{ getSourceLabel(game) }}</td>
@@ -686,10 +706,34 @@
                 </div>
                 <div class="p-2.5 bg-gray-900 rounded border border-gray-800 text-gray-300 space-y-1">
                   <div class="text-gray-400"># CSV-Datensatz für R / Python / Excel herunterladen:</div>
-                  <div class="break-all text-gray-200">{{ apiEndpoint }}?format=csv</div>
-                  <div class="text-gray-400 pt-1"># Gefilterte JSON-Abfrage (z. B. Version, Stufe &amp; Bio):</div>
                   <div class="break-all text-gray-200">
-                    {{ apiEndpoint }}?mechanicsVersion=3&amp;difficulty=normal&amp;organicOnly=true
+                    <a
+                      data-testid="api-csv-download-link"
+                      [href]="apiCsvDownloadUrl"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="hover:text-emerald-400 hover:underline"
+                    >
+                      {{ apiCsvDownloadUrl }}
+                    </a>
+                  </div>
+                  <div class="text-gray-400 pt-1"># Aktuelle Filter als JSON-Abfrage:</div>
+                  <div class="break-all text-gray-200">
+                    <a
+                      data-testid="api-json-download-link"
+                      [href]="apiJsonDownloadUrl"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="hover:text-emerald-400 hover:underline"
+                    >
+                      {{ apiJsonDownloadUrl }}
+                    </a>
+                  </div>
+                  <div class="text-gray-400 pt-1">
+                    # Gefilterte JSON-Abfrage (z. B. Version, Stufe, Bio &amp; aktive Interaktion):
+                  </div>
+                  <div class="break-all text-gray-200">
+                    {{ apiEndpoint }}?mechanicsVersion=3&amp;difficulty=normal&amp;organicOnly=true&amp;excludeLowEngagement=true
                   </div>
                   <div class="text-gray-400 pt-1"># Einzelnes Spiel inkl. Runden-Snapshots abrufen:</div>
                   <div class="break-all text-gray-200">{{ apiEndpoint }}?gameId=research_local-1</div>

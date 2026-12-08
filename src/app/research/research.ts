@@ -57,6 +57,7 @@ export class ResearchComponent implements OnInit, AfterViewInit {
   filterSourceType: '' | 'local' | 'cloud' = '';
   filterOrganicOnly = false;
   filterMechanicsVersion = '';
+  filterExcludeLowEngagement = false;
 
   researchGames: Game[] = [];
   totalGames = 0;
@@ -118,13 +119,13 @@ export class ResearchComponent implements OnInit, AfterViewInit {
   readonly mcpTools = [
     {
       name: 'get_research_summary',
-      args: 'difficulty?, sourceType?, organicOnly?, mechanicsVersion?',
+      args: 'difficulty?, sourceType?, organicOnly?, mechanicsVersion?, excludeLowEngagement?',
       description:
         'Aggregierte Kennzahlen, Versionsverteilung, Anbauverteilung, Betriebsmittelquoten und empirische Strategie-Cluster.',
     },
     {
       name: 'list_research_games',
-      args: 'limit?, offset?, difficulty?, sourceType?, organicOnly?, mechanicsVersion?',
+      args: 'limit?, offset?, difficulty?, sourceType?, organicOnly?, mechanicsVersion?, excludeLowEngagement?',
       description: 'Paginierte Liste anonymisierter abgeschlossener Spiele inklusive Team-Ergebnissen und Version.',
     },
     {
@@ -202,6 +203,7 @@ export class ResearchComponent implements OnInit, AfterViewInit {
         sourceType: this.filterSourceType || undefined,
         organicOnly: this.filterOrganicOnly || undefined,
         mechanicsVersion: parsedVersion && Number.isInteger(parsedVersion) ? parsedVersion : undefined,
+        excludeLowEngagement: this.filterExcludeLowEngagement || undefined,
       });
 
       this.researchGames = res.games || [];
@@ -229,7 +231,38 @@ export class ResearchComponent implements OnInit, AfterViewInit {
     this.filterSourceType = '';
     this.filterOrganicOnly = false;
     this.filterMechanicsVersion = '';
+    this.filterExcludeLowEngagement = false;
     this.loadDataset();
+  }
+
+  get apiCsvDownloadUrl(): string {
+    const params = new URLSearchParams({ format: 'csv' });
+    if (this.filterDifficulty) params.set('difficulty', this.filterDifficulty);
+    if (this.filterSourceType) params.set('sourceType', this.filterSourceType);
+    if (this.filterOrganicOnly) params.set('organicOnly', 'true');
+    if (this.filterMechanicsVersion) params.set('mechanicsVersion', this.filterMechanicsVersion);
+    if (this.filterExcludeLowEngagement) params.set('excludeLowEngagement', 'true');
+    return `${this.apiEndpoint}?${params.toString()}`;
+  }
+
+  get apiJsonDownloadUrl(): string {
+    const params = new URLSearchParams();
+    if (this.filterDifficulty) params.set('difficulty', this.filterDifficulty);
+    if (this.filterSourceType) params.set('sourceType', this.filterSourceType);
+    if (this.filterOrganicOnly) params.set('organicOnly', 'true');
+    if (this.filterMechanicsVersion) params.set('mechanicsVersion', this.filterMechanicsVersion);
+    if (this.filterExcludeLowEngagement) params.set('excludeLowEngagement', 'true');
+    const qs = params.toString();
+    return qs ? `${this.apiEndpoint}?${qs}` : this.apiEndpoint;
+  }
+
+  getLowEngagementTooltip(game: Game): string {
+    const eng = game.engagement;
+    if (!eng) {
+      return 'Wenig Interaktion im Spielverlauf erkannt';
+    }
+    const slotLabel = eng.totalChangedSlots === 1 ? 'geändertes Feld' : 'geänderte Felder';
+    return `${eng.parcelChangeRounds} Parzellenwechsel, ${eng.totalChangedSlots} ${slotLabel}`;
   }
 
   get availableFilterVersions(): number[] {
@@ -393,6 +426,7 @@ export class ResearchComponent implements OnInit, AfterViewInit {
         sourceType: this.filterSourceType || 'all',
         organicOnly: this.filterOrganicOnly,
         mechanicsVersion: this.filterMechanicsVersion ? Number(this.filterMechanicsVersion) : 'all',
+        excludeLowEngagement: this.filterExcludeLowEngagement,
       },
       summary: this.summary,
       latestInsight: this.latestInsight,
@@ -444,8 +478,7 @@ export class ResearchComponent implements OnInit, AfterViewInit {
     return /[",\r\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
   }
 
-  private buildHistoryCsvRow(game: Game, sourceType: string, difficulty: string, player: any, h: any): string {
-    const parcels = h?.decision?.parcels || {};
+  private countCsvParcels(parcels: Record<string, unknown>): Record<string, number> {
     const counts: Record<string, number> = {
       Wheat: 0,
       Corn: 0,
@@ -464,7 +497,14 @@ export class ResearchComponent implements OnInit, AfterViewInit {
       const c = String(crop || 'Fallow');
       counts[c] = (counts[c] || 0) + 1;
     }
+    return counts;
+  }
+
+  private buildHistoryCsvRow(game: Game, sourceType: string, difficulty: string, player: any, h: any): string {
+    const counts = this.countCsvParcels(h?.decision?.parcels || {});
     const vermin = Array.isArray(h?.result?.events?.vermin) ? h.result.events.vermin.join(';') : '';
+    const dec = h?.decision;
+    const res = h?.result;
     const row = [
       game.id,
       this.getGameMechanicsVersion(game),
@@ -475,18 +515,18 @@ export class ResearchComponent implements OnInit, AfterViewInit {
       player.displayName,
       player.isAi,
       Number(h?.number ?? 0),
-      !!h?.decision?.organic,
-      !!h?.decision?.fertilizer,
-      !!h?.decision?.pesticide,
-      !!h?.decision?.organisms,
-      Number(h?.result?.profit ?? 0),
-      Number(h?.result?.capital ?? player.capital ?? 0),
-      Number(h?.result?.income ?? 0),
-      Number(h?.result?.subsidies ?? 0),
-      Number(h?.result?.expenses?.total ?? 0),
+      !!dec?.organic,
+      !!dec?.fertilizer,
+      !!dec?.pesticide,
+      !!dec?.organisms,
+      Number(res?.profit ?? 0),
+      Number(res?.capital ?? player.capital ?? 0),
+      Number(res?.income ?? 0),
+      Number(res?.subsidies ?? 0),
+      Number(res?.expenses?.total ?? 0),
       Number(h?.avgSoil ?? 0),
       Number(h?.avgNutrition ?? 0),
-      String(h?.result?.events?.weather || 'Normal'),
+      String(res?.events?.weather || 'Normal'),
       vermin,
       counts.Wheat,
       counts.Corn,
@@ -500,6 +540,9 @@ export class ResearchComponent implements OnInit, AfterViewInit {
       counts.Pea,
       counts.Grass,
       counts.Fallow,
+      Boolean(game.isLowEngagement ?? game.engagement?.isLowEngagement ?? false),
+      Number(game.engagement?.parcelChangeRounds ?? 0),
+      Number(game.engagement?.totalChangedSlots ?? 0),
     ];
     return row.map((v) => this.escapeCsvField(v)).join(',');
   }
@@ -540,6 +583,9 @@ export class ResearchComponent implements OnInit, AfterViewInit {
       'peaParcels',
       'grassParcels',
       'fallowParcels',
+      'is_low_engagement',
+      'parcel_change_rounds',
+      'total_changed_slots',
     ];
 
     const lines = [columns.join(',')];

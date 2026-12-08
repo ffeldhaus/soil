@@ -1021,6 +1021,26 @@
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <span class="text-sm font-semibold text-white">Wie hat dir diese Partie gefallen?</span>
+                  @if (isSavingStarRating) {
+                    <p
+                      data-testid="game-end-rating-status"
+                      role="status"
+                      aria-live="polite"
+                      class="text-xs text-gray-400 mt-0.5"
+                    >
+                      Wird gespeichert...
+                    </p>
+                  } @else if (savedStarRating !== null) {
+                    <p
+                      data-testid="game-end-rating-status"
+                      role="status"
+                      aria-live="polite"
+                      class="text-xs text-emerald-400 mt-0.5"
+                    >
+                      Bewertung gespeichert (<span class="font-mono tabular-nums">{{ savedStarRating }}/5</span>) –
+                      ergänze unten optional einen Kommentar oder ändere deine Auswahl.
+                    </p>
+                  }
                 </div>
                 <div class="flex items-center gap-2">
                   <div class="flex gap-1" role="group" aria-label="Bewertung von 1 bis 5 Sternen">
@@ -1165,7 +1185,7 @@
                       class="bg-emerald-600 hover:bg-emerald-500 disabled:bg-gray-700 disabled:text-gray-400 disabled:cursor-not-allowed text-white px-5 py-2 rounded-lg font-bold transition-colors border border-emerald-500 disabled:border-gray-600 flex items-center gap-2 text-sm shrink-0 cursor-pointer"
                     >
                       @if (!isSubmittingFeedback) {
-                        <span>Feedback absenden</span>
+                        <span>{{ savedStarRating !== null ? 'Kommentar absenden' : 'Feedback absenden' }}</span>
                       } @else {
                         <span>Wird gesendet...</span>
                         <svg class="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24" aria-hidden="true">

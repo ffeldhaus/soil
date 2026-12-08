@@ -8,6 +8,7 @@ import {
   listMechanicsVersions,
   resolveMechanicsVersion,
 } from './mechanics-registry';
+import type { ResearchEngagementMetrics } from './types';
 
 export interface PublicResearchPlayer {
   uid: string;
@@ -44,6 +45,8 @@ export interface PublicResearchGame {
   createdAt: string;
   updatedAt: string;
   players: Record<string, PublicResearchPlayer>;
+  engagement: ResearchEngagementMetrics;
+  isLowEngagement: boolean;
 }
 
 export interface PublicResearchSummary {
@@ -70,6 +73,7 @@ export interface PublicResearchSummary {
     cloud: number;
   };
   versionBreakdown: Record<string, number>;
+  lowEngagementGames: number;
 }
 
 export interface PublicResearchDatasetOptions {
@@ -79,6 +83,7 @@ export interface PublicResearchDatasetOptions {
   sourceType?: 'local' | 'cloud';
   organicOnly?: boolean;
   mechanicsVersion?: number;
+  excludeLowEngagement?: boolean;
   maxSampleSize?: number;
 }
 
@@ -253,6 +258,144 @@ function normalizeDifficulty(rawDiff: string): 'easy' | 'normal' | 'hard' {
   return rawDiff === 'easy' || rawDiff === 'normal' || rawDiff === 'hard' ? rawDiff : 'normal';
 }
 
+function extractSortedParcelCrops(parcels: unknown): string[] {
+  if (Array.isArray(parcels)) {
+    return parcels.map((crop) => String(crop || 'Fallow'));
+  }
+  if (parcels && typeof parcels === 'object') {
+    const record = parcels as Record<string, unknown>;
+    return Object.keys(record)
+      .sort((a, b) => Number(a) - Number(b))
+      .map((key) => String(record[key] || 'Fallow'));
+  }
+  return [];
+}
+
+function buildDecisionSignature(parcelKey: string, dec: any): string {
+  const machinesVal = typeof dec?.machines === 'boolean' ? (dec.machines ? 1 : 0) : Number(dec?.machines || 0);
+  return `${parcelKey}|b:${Boolean(dec?.organic)}|f:${Boolean(dec?.fertilizer ?? dec?.fertilize)}|p:${Boolean(dec?.pesticide ?? dec?.pesticides)}|a:${Boolean(dec?.organisms ?? dec?.animals)}|m:${machinesVal}`;
+}
+
+function getSortedPlayerRounds(player: any): any[] {
+  const rawRounds = Array.isArray(player?.history)
+    ? player.history
+    : Array.isArray(player?.rounds)
+      ? player.rounds
+      : [];
+  return rawRounds
+    .filter((r: any) => r && Number(r.number ?? r.roundNumber ?? 0) >= 1)
+    .sort((a: any, b: any) => Number(a.number ?? a.roundNumber ?? 0) - Number(b.number ?? b.roundNumber ?? 0));
+}
+
+function countChangedSlots(prevCrops: string[], curCrops: string[]): number {
+  const slotCount = Math.max(prevCrops.length, curCrops.length);
+  let changed = 0;
+  for (let i = 0; i < slotCount; i++) {
+    if (curCrops[i] !== prevCrops[i]) {
+      changed += 1;
+    }
+  }
+  return changed;
+}
+
+function computePlayerEngagement(player: any): ResearchEngagementMetrics {
+  const rounds = getSortedPlayerRounds(player);
+  const roundsPlayed = rounds.length;
+  let parcelChangeRounds = 0;
+  let decisionChangeRounds = 0;
+  let totalChangedSlots = 0;
+
+  let prevCrops: string[] | null = null;
+  let prevParcelKey = '';
+  let prevDecisionKey = '';
+
+  for (const round of rounds) {
+    const dec = round?.decision || {};
+    const curCrops = extractSortedParcelCrops(dec.parcels);
+    const curParcelKey = curCrops.join(',');
+    const curDecisionKey = buildDecisionSignature(curParcelKey, dec);
+
+    if (prevCrops !== null) {
+      if (curParcelKey !== prevParcelKey) parcelChangeRounds += 1;
+      if (curDecisionKey !== prevDecisionKey) decisionChangeRounds += 1;
+      totalChangedSlots += countChangedSlots(prevCrops, curCrops);
+    }
+
+    prevCrops = curCrops;
+    prevParcelKey = curParcelKey;
+    prevDecisionKey = curDecisionKey;
+  }
+
+  const changeRate = roundsPlayed > 1 ? Number((parcelChangeRounds / (roundsPlayed - 1)).toFixed(3)) : 0;
+  const isLowEngagement =
+    roundsPlayed >= 3 &&
+    (parcelChangeRounds <= 2 || (roundsPlayed >= 8 && changeRate < 0.25) || totalChangedSlots < 15);
+
+  return {
+    roundsPlayed,
+    parcelChangeRounds,
+    decisionChangeRounds,
+    totalChangedSlots,
+    changeRate,
+    isLowEngagement,
+  };
+}
+
+export function computeResearchEngagement(game: any): ResearchEngagementMetrics {
+  const allPlayers = Object.values(game?.players || {});
+  const humanPlayers = allPlayers.filter((p: any) => !p?.isAi);
+  const evaluatedPlayers = humanPlayers.length > 0 ? humanPlayers : allPlayers;
+
+  if (evaluatedPlayers.length === 0) {
+    return {
+      roundsPlayed: 0,
+      parcelChangeRounds: 0,
+      decisionChangeRounds: 0,
+      totalChangedSlots: 0,
+      changeRate: 0,
+      isLowEngagement: false,
+    };
+  }
+
+  const playerStats = evaluatedPlayers.map((p) => computePlayerEngagement(p));
+  return {
+    roundsPlayed: Math.max(...playerStats.map((s) => s.roundsPlayed)),
+    parcelChangeRounds: Math.max(...playerStats.map((s) => s.parcelChangeRounds)),
+    decisionChangeRounds: Math.max(...playerStats.map((s) => s.decisionChangeRounds)),
+    totalChangedSlots: Math.max(...playerStats.map((s) => s.totalChangedSlots)),
+    changeRate: Math.max(...playerStats.map((s) => s.changeRate)),
+    isLowEngagement: playerStats.length > 0 && playerStats.every((s) => s.isLowEngagement),
+  };
+}
+
+function isValidPersistedEngagement(val: any): val is ResearchEngagementMetrics {
+  return (
+    !!val &&
+    typeof val === 'object' &&
+    typeof val.roundsPlayed === 'number' &&
+    typeof val.parcelChangeRounds === 'number' &&
+    typeof val.decisionChangeRounds === 'number' &&
+    typeof val.totalChangedSlots === 'number' &&
+    typeof val.changeRate === 'number' &&
+    typeof val.isLowEngagement === 'boolean'
+  );
+}
+
+function resolveResearchEngagement(gameDoc: any): ResearchEngagementMetrics {
+  if (isValidPersistedEngagement(gameDoc?.engagement)) {
+    const e = gameDoc.engagement;
+    return {
+      roundsPlayed: e.roundsPlayed,
+      parcelChangeRounds: e.parcelChangeRounds,
+      decisionChangeRounds: e.decisionChangeRounds,
+      totalChangedSlots: e.totalChangedSlots,
+      changeRate: e.changeRate,
+      isLowEngagement: e.isLowEngagement,
+    };
+  }
+  return computeResearchEngagement(gameDoc);
+}
+
 /**
  * Strictly sanitizes a `research_games` document for public consumption.
  * Explicitly strips internal provenance fields (`migratedFrom`) and enforces schema limits.
@@ -287,6 +430,7 @@ export function sanitizeResearchGameForPublic(gameDoc: any): PublicResearchGame 
     gameDoc?.mechanicsVersion,
     gameDoc?.createdAt ? createdAt : undefined,
   );
+  const engagement = resolveResearchEngagement(gameDoc);
 
   return {
     id,
@@ -309,6 +453,8 @@ export function sanitizeResearchGameForPublic(gameDoc: any): PublicResearchGame 
     createdAt,
     updatedAt,
     players: sanitizedPlayers,
+    engagement,
+    isLowEngagement: engagement.isLowEngagement,
   };
 }
 
@@ -382,6 +528,21 @@ function accumulatePlayerIntoSummary(acc: SummaryAccumulator, p: PublicResearchP
   }
 }
 
+function accumulateGameIntoSummary(acc: SummaryAccumulator, g: PublicResearchGame): number {
+  const diff = g.settings?.difficulty || 'normal';
+  const validDiff = diff === 'easy' || diff === 'normal' || diff === 'hard' ? diff : 'normal';
+  acc.difficultyBreakdown[validDiff] += 1;
+  acc.sourceBreakdown[g.sourceType === 'cloud' ? 'cloud' : 'local'] += 1;
+  const versionKey = `v${g.mechanicsVersion || CURRENT_MECHANICS_VERSION}`;
+  acc.versionBreakdown[versionKey] = (acc.versionBreakdown[versionKey] || 0) + 1;
+  acc.totalRoundsPlayed += Number(g.currentRoundNumber || 0);
+
+  for (const p of Object.values(g.players || {})) {
+    accumulatePlayerIntoSummary(acc, p);
+  }
+  return g.isLowEngagement ? 1 : 0;
+}
+
 export function computeResearchSummary(games: PublicResearchGame[]): PublicResearchSummary {
   const cropCounts: Record<string, number> = {};
   Object.keys(GAME_CONSTANTS.CROPS).forEach((crop) => {
@@ -408,18 +569,9 @@ export function computeResearchSummary(games: PublicResearchGame[]): PublicResea
     totalParcelDecisions: 0,
   };
 
+  let lowEngagementGames = 0;
   for (const g of games) {
-    const diff = g.settings?.difficulty || 'normal';
-    const validDiff = diff === 'easy' || diff === 'normal' || diff === 'hard' ? diff : 'normal';
-    acc.difficultyBreakdown[validDiff] += 1;
-    acc.sourceBreakdown[g.sourceType === 'cloud' ? 'cloud' : 'local'] += 1;
-    const versionKey = `v${g.mechanicsVersion || CURRENT_MECHANICS_VERSION}`;
-    acc.versionBreakdown[versionKey] = (acc.versionBreakdown[versionKey] || 0) + 1;
-    acc.totalRoundsPlayed += Number(g.currentRoundNumber || 0);
-
-    for (const p of Object.values(g.players || {})) {
-      accumulatePlayerIntoSummary(acc, p);
-    }
+    lowEngagementGames += accumulateGameIntoSummary(acc, g);
   }
 
   const pct = (num: number, den: number) => (den > 0 ? Math.round((num / den) * 1000) / 10 : 0);
@@ -451,6 +603,7 @@ export function computeResearchSummary(games: PublicResearchGame[]): PublicResea
     difficultyBreakdown: acc.difficultyBreakdown,
     sourceBreakdown: acc.sourceBreakdown,
     versionBreakdown: acc.versionBreakdown,
+    lowEngagementGames,
   };
 }
 
@@ -493,7 +646,8 @@ export async function buildPublicResearchDataset(
       (!options.difficulty || g.settings.difficulty === options.difficulty) &&
       (!options.sourceType || g.sourceType === options.sourceType) &&
       (!options.organicOnly || isPredominantlyOrganicGame(g)) &&
-      (!options.mechanicsVersion || g.mechanicsVersion === options.mechanicsVersion),
+      (!options.mechanicsVersion || g.mechanicsVersion === options.mechanicsVersion) &&
+      (!options.excludeLowEngagement || !g.isLowEngagement),
   );
 
   const summary = computeResearchSummary(filtered);
@@ -603,6 +757,9 @@ export const CSV_COLUMNS = [
   'peaParcels',
   'grassParcels',
   'fallowParcels',
+  'is_low_engagement',
+  'parcel_change_rounds',
+  'total_changed_slots',
 ] as const;
 
 function countParcelsByCrop(parcels: Record<string, unknown>): Record<string, number> {
@@ -628,7 +785,12 @@ function countParcelsByCrop(parcels: Record<string, unknown>): Record<string, nu
   return cropCounts;
 }
 
-function formatHistoryEntryCsvRow(game: PublicResearchGame, player: PublicResearchPlayer, h: any): string {
+function formatHistoryEntryCsvRow(
+  game: PublicResearchGame,
+  player: PublicResearchPlayer,
+  h: any,
+  engagement: ResearchEngagementMetrics,
+): string {
   const cropCounts = countParcelsByCrop(h?.decision?.parcels || {});
   const verminList = Array.isArray(h?.result?.events?.vermin) ? h.result.events.vermin.join(';') : '';
   const decision = h?.decision;
@@ -669,6 +831,9 @@ function formatHistoryEntryCsvRow(game: PublicResearchGame, player: PublicResear
     cropCounts.Pea,
     cropCounts.Grass,
     cropCounts.Fallow,
+    Boolean(engagement.isLowEngagement),
+    Number(engagement.parcelChangeRounds ?? 0),
+    Number(engagement.totalChangedSlots ?? 0),
   ];
 
   return rowValues.map(escapeCsvField).join(',');
@@ -679,10 +844,11 @@ export function formatResearchGamesAsCsv(rawGames: any[]): string {
 
   for (const rawGame of rawGames || []) {
     const game = rawGame?.sourceType ? (rawGame as PublicResearchGame) : sanitizeResearchGameForPublic(rawGame);
+    const engagement = resolveResearchEngagement(game);
     for (const player of Object.values(game.players || {})) {
       const sortedHistory = [...(player.history || [])].sort((a, b) => Number(a.number || 0) - Number(b.number || 0));
       for (const h of sortedHistory) {
-        lines.push(formatHistoryEntryCsvRow(game, player, h));
+        lines.push(formatHistoryEntryCsvRow(game, player, h, engagement));
       }
     }
   }
@@ -716,13 +882,17 @@ export const MCP_TOOLS = [
           type: 'integer',
           description: 'Optional filter by game mechanics major version (e.g. 2 or 3).',
         },
+        excludeLowEngagement: {
+          type: 'boolean',
+          description: 'If true, excludes games flagged as low-engagement (minimal parcel changes across rounds).',
+        },
       },
     },
   },
   {
     name: 'list_research_games',
     description:
-      'Lists anonymized finished SOIL games with summary player outcomes and optional filters for difficulty, sourceType, organic farming, and mechanicsVersion.',
+      'Lists anonymized finished SOIL games with summary player outcomes and optional filters for difficulty, sourceType, organic farming, mechanicsVersion, and low-engagement exclusion.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -748,6 +918,10 @@ export const MCP_TOOLS = [
         mechanicsVersion: {
           type: 'integer',
           description: 'Optional filter by game mechanics major version (e.g. 2 or 3).',
+        },
+        excludeLowEngagement: {
+          type: 'boolean',
+          description: 'If true, excludes games flagged as low-engagement (minimal parcel changes across rounds).',
         },
       },
     },
@@ -966,6 +1140,7 @@ async function executeMcpToolCall(db: admin.firestore.Firestore, id: any, params
       sourceType: args.sourceType,
       organicOnly: !!args.organicOnly,
       mechanicsVersion,
+      excludeLowEngagement: !!args.excludeLowEngagement,
     });
     return buildMcpTextResult(id, { summary: dataset.summary, latestInsight: dataset.latestInsight });
   }
@@ -981,6 +1156,7 @@ async function executeMcpToolCall(db: admin.firestore.Firestore, id: any, params
       sourceType: args.sourceType,
       organicOnly: !!args.organicOnly,
       mechanicsVersion,
+      excludeLowEngagement: !!args.excludeLowEngagement,
     });
     return buildMcpTextResult(id, { total: dataset.total, limit, offset, games: dataset.games });
   }
@@ -1145,6 +1321,7 @@ function parseResearchFilterQuery(query: any): {
   sourceType?: 'local' | 'cloud';
   organicOnly: boolean;
   mechanicsVersion?: number;
+  excludeLowEngagement: boolean;
 } {
   const rawDiff = String(query.difficulty || '');
   const difficulty =
@@ -1155,7 +1332,9 @@ function parseResearchFilterQuery(query: any): {
   const sourceType = rawSource === 'local' || rawSource === 'cloud' ? (rawSource as 'local' | 'cloud') : undefined;
   const organicOnly = query.organicOnly === 'true' || query.organicOnly === '1' || query.organicOnly === true;
   const mechanicsVersion = parsePositiveVersionParam(query.mechanicsVersion);
-  return { difficulty, sourceType, organicOnly, mechanicsVersion };
+  const excludeLowEngagement =
+    query.excludeLowEngagement === 'true' || query.excludeLowEngagement === '1' || query.excludeLowEngagement === true;
+  return { difficulty, sourceType, organicOnly, mechanicsVersion, excludeLowEngagement };
 }
 
 function handleMechanicsResourceQuery(query: any, res: any): boolean {
@@ -1234,7 +1413,8 @@ async function executeResearchGetQuery(db: admin.firestore.Firestore, req: any, 
     return;
   }
 
-  const { difficulty, sourceType, organicOnly, mechanicsVersion } = parseResearchFilterQuery(query);
+  const { difficulty, sourceType, organicOnly, mechanicsVersion, excludeLowEngagement } =
+    parseResearchFilterQuery(query);
   const isCsv = String(query.format || '').toLowerCase() === 'csv' || pathStr.endsWith('.csv');
   if (isCsv) {
     const dataset = await buildPublicResearchDataset(db, {
@@ -1245,6 +1425,7 @@ async function executeResearchGetQuery(db: admin.firestore.Firestore, req: any, 
       sourceType,
       organicOnly,
       mechanicsVersion,
+      excludeLowEngagement,
     });
     const csv = formatResearchGamesAsCsv(dataset.games);
     if (typeof res.setHeader === 'function') {
@@ -1264,6 +1445,7 @@ async function executeResearchGetQuery(db: admin.firestore.Firestore, req: any, 
     sourceType,
     organicOnly,
     mechanicsVersion,
+    excludeLowEngagement,
   });
 
   res.status(200).json(dataset);

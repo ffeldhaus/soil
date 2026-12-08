@@ -2,23 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
-## [3.7.1] - 2026-11-29
+## [Unpublished]
 ### Added
-- **Paginierung für Forschungsdaten & Lehrkräfte unter `/admin/super`** (`src/app/admin/super-admin/super-admin.*`, `src/app/admin/super-admin/components/super-admin-{research,users}.*`): Serverseitige Paginierung (20/Seite) und serverseitige Mechanik-Versions-Filterung für Forschungsdaten (behebt die Diskrepanz zwischen Gesamtzahl `55` im Header und dem bisherigen 50er-Limit in der Tabelle) sowie clientseitige Paginierung (15/Seite) für Lehrkräfte & Administratoren.
+- **Qualitätsmarkierung & Filter für Spiele mit geringer Interaktion in Forschungsdaten** (`functions/src/research.service.ts`, `functions/src/index.ts`, `src/app/types.ts`, `src/app/game/game.service.ts`, `src/app/admin/super-admin/*`, `src/app/research/*`): Deterministische Berechnung von `engagement` (`parcelChangeRounds`, `decisionChangeRounds`, `totalChangedSlots`, `changeRate`, `isLowEngagement`) rückwirkend für alle bestehenden Forschungsdatensätze sowie Persistenz bei neuen Uploads; neuer Filter *„Wenig Interaktion ausblenden“* samt Hinweis-Kennzeichnung unter `/admin/super` und `/research`, Query-Parameter `?excludeLowEngagement=true` in `/api/research`, ergänzte CSV-Spalten (`is_low_engagement`, `parcel_change_rounds`, `total_changed_slots`) sowie Filter-Parameter für MCP-Tools.
+- **Sofortige, überschreibbare 5-Sterne-Bewertung am Spielende** (`src/app/game/board/board.*`, `src/app/types.ts`, `src/app/game/game.service.ts`, `functions/src/index.ts`, `src/app/admin/super-admin/*`, `src/app/privacy/privacy.html`): Klicks auf 1–5 Sterne im Spielende-Modal speichern die anonyme Bewertung sofort per idempotentem Upsert über ein rein temporäres In-Memory-`ratingToken` (ohne Cookies oder Browser-Speicher); erneutes Klicken überschreibt die vorherige Sternwahl im selben Dokument, optionale Kommentare ergänzen dasselbe Dokument.
 
 ### Changed
-- **7-Tage-Löschfrist für lokale Spiel-Telemetrie (`telemetry_local_sessions`)** (`functions/src/telemetry.service.ts`, `functions/src/telemetry.service.test.ts`, `src/app/privacy/privacy.html`, `src/app/admin/super-admin/*`): Anonyme lokale Spielstand-Telemetrie wird nun nach `7` Tagen ohne neue Aktivität automatisch gelöscht (die Spiele selbst bleiben unangetastet); wird ein Spiel später fortgesetzt und sendet neue Telemetriedaten, erscheint es automatisch wieder in der Auswertung.
+- **Feedback-Rate-Limit & Benachrichtigungen für Klassenbetrieb optimiert** (`functions/src/index.ts`, `functions/src/feedback.test.ts`, `functions/src/upload.test.ts`): IP-Rate-Limit für `submitFeedback` von `5` auf `60` Anfragen/Minute angehoben (verhindert Blockaden in Schulnetzen hinter gemeinsamer NAT-IP); Super-Admin-E-Mail-Benachrichtigungen werden nun nur noch einmalig bei Kommentaren (`>= 3` Zeichen) oder angegebener Antwort-E-Mail versendet, während reine Sterne-Bewertungen still in `/admin/super` und im Wochen-Digest erscheinen.
+- Frontend-Abhängigkeiten (`@angular/*`, `@fontsource-variable/noto-sans`, `firebase-tools`, `globals`) innerhalb der Semver-Grenzen aktualisiert (`package-lock.json`).
 
-### Fixed
-- **Rundennavigation im Forschungsdaten-Wiedergabemodus freigelegt & stabilisiert** (`src/app/game/board/board.*`): Überlagernde Box *„Nur Lesezugriff (Forschungsdaten)“* und doppelten *„Zurück zu Forschungsdaten“*-Button über dem Spielfeld entfernt (der `← Zurück zu Forschungsdaten`-Button im Header bleibt erhalten), Admin-Vorschau-Hinweis überlappungsfrei in den regulären Layout-Fluss verschoben und das Blättern durch alle Runden bis Runde `0` (`Ausgangslage`) inkl. On-Demand-Laden fehlender Runden-Snapshots und Schutz gegen Zurückspringen abgesichert.
-
-## [3.7.0] - 2026-11-29
+## [3.7.0] to [3.7.1] - 2026-11-29
 ### Added
 - **Spielmechanik-Versionsanzeige, Filter & Spezifikations-/Vergleichs-Modal unter `/admin/super`** (`src/app/admin/super-admin/components/super-admin-research.*`, `src/app/admin/super-admin/super-admin.spec.ts`): Im Forschungsdaten-Tab wird nun für jedes abgeschlossene Spiel die Spielmechanik-Version (`v3` / `v2`) angezeigt und lässt sich per Dropdown filtern; ein Klick auf die Version öffnet die rein deklarative Spielmechanik-Beschreibung (inkl. JSON-Export) samt direktem Versionsvergleich zu anderen Mechanik-Versionen.
+- **Paginierung für Forschungsdaten & Lehrkräfte unter `/admin/super`** (`src/app/admin/super-admin/super-admin.*`, `src/app/admin/super-admin/components/super-admin-{research,users}.*`): Serverseitige Paginierung (20/Seite) und serverseitige Mechanik-Versions-Filterung für Forschungsdaten (behebt die Diskrepanz zwischen Gesamtzahl `55` im Header und dem bisherigen 50er-Limit in der Tabelle) sowie clientseitige Paginierung (15/Seite) für Lehrkräfte & Administratoren.
 - **Zufällige gleichwertige Runde-1-Startvarianten & Telemetrie** (`src/app/game/board/starter-presets.*`, `src/app/game/board/board.*`, `src/app/game/game.service.ts`, `src/app/types.ts`, `src/app/shared/telemetry.service.ts`, `functions/src/telemetry.service.ts`, `src/app/admin/super-admin/components/super-admin-stats.ts`): Optionaler Button *„Beispiel-Start anlegen“* im Willkommens- und „Noch nichts angebaut“-Modal (Runde 0, nicht auf `hard`), der per atomarem Batch-Update zufällig eine von 5 ausgewogenen, ertragsseitig gleichwertigen 40-Parzellen-Startvarianten anlegt (alle Felder bleiben vor Rundenende frei änderbar) und anonym über `quick_game_starter_applied` erfasst wird.
 
 ### Changed
+- **7-Tage-Löschfrist für lokale Spiel-Telemetrie (`telemetry_local_sessions`)** (`functions/src/telemetry.service.ts`, `functions/src/telemetry.service.test.ts`, `src/app/privacy/privacy.html`, `src/app/admin/super-admin/*`): Anonyme lokale Spielstand-Telemetrie wird nun nach `7` Tagen ohne neue Aktivität automatisch gelöscht (die Spiele selbst bleiben unangetastet); wird ein Spiel später fortgesetzt und sendet neue Telemetriedaten, erscheint es automatisch wieder in der Auswertung.
 - **SEO-Header für öffentliche Forschungs-APIs** (`src/server.ts`, `src/server.spec.ts`): Proxied Antworten unter `/api/research`, `/api/mcp` und `/mcp` senden nun `X-Robots-Tag: noindex, follow`, sodass rohe JSON-/CSV-Endpunkte nicht neben der indexierten `/research`-Seite in Suchergebnissen erscheinen.
+
+### Fixed
+- **Rundennavigation im Forschungsdaten-Wiedergabemodus freigelegt & stabilisiert** (`src/app/game/board/board.*`): Überlagernde Box *„Nur Lesezugriff (Forschungsdaten)“* und doppelten *„Zurück zu Forschungsdaten“*-Button über dem Spielfeld entfernt (der `← Zurück zu Forschungsdaten`-Button im Header bleibt erhalten), Admin-Vorschau-Hinweis überlappungsfrei in den regulären Layout-Fluss verschoben und das Blättern durch alle Runden bis Runde `0` (`Ausgangslage`) inkl. On-Demand-Laden fehlender Runden-Snapshots und Schutz gegen Zurückspringen abgesichert.
 
 ## [3.6.0] - 2026-11-29
 ### Added

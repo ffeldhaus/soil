@@ -211,16 +211,17 @@ describe('Upload Logic Security', () => {
       { uid: 'u1', token: { name: 'Frau Müller' } },
     );
 
-    expect(savedDocs).to.have.lengthOf(1);
     expect(savedDocs[0].userEmail).to.equal('lehrkraft@schule.de');
     expect(savedDocs[0].userName).to.equal('Frau Müller');
     expect(sendEmailStub.calledOnce).to.be.true;
     expect(sendEmailStub.firstCall.args[0].text).to.contain('Contact Email: lehrkraft@schule.de');
 
+    // Bare anonymous star-only rating is saved quietly without sending an admin email
     await internalSubmitFeedback({ category: 'other', rating: 4, comment: '' });
-    expect(savedDocs).to.have.lengthOf(2);
-    expect(savedDocs[1].userEmail).to.be.undefined;
-    expect(sendEmailStub.secondCall.args[0].text).to.contain('Contact Email: Anonymous');
+    const bareDoc = savedDocs.find((d) => d.rating === 4 && d.comment === '');
+    expect(bareDoc).to.exist;
+    expect(bareDoc.userEmail).to.be.undefined;
+    expect(sendEmailStub.calledOnce).to.be.true;
   });
 
   it('should aggregate 7-day metrics and send weekly digest email in sendWeeklyActivityDigest', async () => {
@@ -330,11 +331,11 @@ describe('Upload Logic Security', () => {
 
   it('should enforce per-IP rate limits on sensitive callables', () => {
     const req = { rawRequest: { ip: '198.51.100.42' } };
-    for (let i = 0; i < 5; i++) {
-      enforceCallableRateLimit(req, 'submitFeedback', 5);
+    for (let i = 0; i < 60; i++) {
+      enforceCallableRateLimit(req, 'submitFeedback', 60);
     }
     try {
-      enforceCallableRateLimit(req, 'submitFeedback', 5);
+      enforceCallableRateLimit(req, 'submitFeedback', 60);
       expect.fail('Should have thrown resource-exhausted');
     } catch (err: any) {
       expect(err.code).to.equal('resource-exhausted');

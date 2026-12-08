@@ -171,6 +171,15 @@ export interface GameEvaluation {
   evaluatedAt: { seconds: number; nanoseconds: number } | Date;
 }
 
+export interface ResearchEngagementMetrics {
+  roundsPlayed: number;
+  parcelChangeRounds: number;
+  decisionChangeRounds: number;
+  totalChangedSlots: number;
+  changeRate: number;
+  isLowEngagement: boolean;
+}
+
 export interface Game {
   id: string;
   name: string;
@@ -190,6 +199,8 @@ export interface Game {
   evaluations?: Record<string, GameEvaluation>;
   sourceType?: 'local' | 'cloud';
   mechanicsVersion?: number;
+  engagement?: ResearchEngagementMetrics;
+  isLowEngagement?: boolean;
 }
 
 export interface MechanicsChangelogEntry {
@@ -313,6 +324,7 @@ export interface PublicResearchSummary {
     cloud: number;
   };
   versionBreakdown?: Record<string, number>;
+  lowEngagementGames?: number;
 }
 
 export interface ResearchInsightStrategy {
@@ -380,6 +392,7 @@ export interface FeedbackSubmission {
   rating: number;
   comment: string;
   email?: string;
+  ratingToken?: string;
 }
 
 export const FEEDBACK_CATEGORY_OPTIONS: ReadonlyArray<{ value: FeedbackCategory; label: string }> = [

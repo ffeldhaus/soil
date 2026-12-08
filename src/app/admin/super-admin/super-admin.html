@@ -278,10 +278,12 @@
                   [totalPages]="researchTotalPages"
                   [versionBreakdown]="researchVersionBreakdown"
                   [selectedMechanicsVersion]="selectedResearchVersion"
+                  [excludeLowEngagement]="excludeLowEngagementResearch"
                   [isLoading]="isLoadingResearchGames"
                   [expandedGames]="expandedGames"
                   (pageChange)="onResearchPageChange($event)"
                   (versionFilterChange)="onResearchVersionChange($event)"
+                  (excludeLowEngagementChange)="onResearchExcludeLowEngagementChange($event)"
                   (toggleGameExpansion)="toggleGameExpansion($event)"
                   (viewAsPlayer)="viewAsPlayer($event.gameId, $event.playerUid)"
                 ></app-super-admin-research>
@@ -471,7 +473,11 @@
             <div class="text-xs text-gray-400 uppercase tracking-wider mb-1">
               Feedback von {{ feedbackToManage.userName || 'Anonym' }}
             </div>
-            <div class="text-sm text-gray-200">{{ feedbackToManage.comment }}</div>
+            @if ((feedbackToManage.comment || '').trim()) {
+              <div class="text-sm text-gray-200">{{ feedbackToManage.comment }}</div>
+            } @else {
+              <div class="text-sm text-gray-400 italic">Nur Sterne-Bewertung (ohne Kommentar)</div>
+            }
           </div>
 
           @if (feedbackAction !== 'reject') {

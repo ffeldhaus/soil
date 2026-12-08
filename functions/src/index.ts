@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { GoogleGenAI } from '@google/genai';
 import * as admin from 'firebase-admin';
 import { Timestamp } from 'firebase-admin/firestore';
@@ -24,6 +25,7 @@ import { CURRENT_MECHANICS_VERSION, resolveMechanicsVersion } from './mechanics-
 import {
   buildPublicResearchDataset,
   checkPublicRateLimit,
+  computeResearchEngagement,
   handleResearchApiHttpRequest,
   handleResearchMcpHttpRequest,
   sanitizeResearchGameForPublic,
@@ -139,6 +141,10 @@ export const db = admin.firestore();
 db.settings({ ignoreUndefinedProperties: true });
 
 let genAiClient: GoogleGenAI | null = null;
+
+export function setGenAiClientForTests(client: GoogleGenAI | null): void {
+  genAiClient = client;
+}
 
 function getGenAiClient(): GoogleGenAI {
   if (!genAiClient) {
@@ -531,6 +537,27 @@ function buildResearchGameDoc(
   };
 }
 
+function buildEngagementPlayersForResearch(
+  origPlayers: Record<string, any>,
+  anonymizedPlayers: Record<string, any>,
+  uidMap: Record<string, string>,
+  resolvedRounds: Record<string, any[]>,
+): Record<string, any> {
+  const engagementPlayers: Record<string, any> = {};
+  for (const oldUid in origPlayers) {
+    const newUid = uidMap[oldUid];
+    const anonPlayer = anonymizedPlayers[newUid];
+    if (!anonPlayer) continue;
+    const origHistory = Array.isArray(origPlayers[oldUid]?.history) ? origPlayers[oldUid].history : [];
+    const fallbackRounds = Array.isArray(resolvedRounds?.[oldUid]) ? resolvedRounds[oldUid].filter(Boolean) : [];
+    engagementPlayers[newUid] = {
+      ...anonPlayer,
+      history: origHistory.length > 0 ? origHistory : fallbackRounds,
+    };
+  }
+  return engagementPlayers;
+}
+
 /**
  * Anonymizes and uploads a finished game to the research_games collection.
  * Works for both local games (with allRounds provided) and cloud games (rounds fetched from DB).
@@ -556,6 +583,16 @@ export async function internalAnonymizeAndUploadForResearch(game: any, allRounds
 
   const { anonymizedPlayers, uidMap } = buildAnonymizedPlayersForResearch(game.players || {}, targetGameId);
   const gameDoc = buildResearchGameDoc(game, targetGameId, oldGameId, anonymizedPlayers);
+
+  const engagementPlayers = buildEngagementPlayersForResearch(
+    game.players || {},
+    anonymizedPlayers,
+    uidMap,
+    resolvedRounds,
+  );
+  const engagement = computeResearchEngagement({ ...gameDoc, players: engagementPlayers });
+  gameDoc.engagement = engagement;
+  gameDoc.isLowEngagement = engagement.isLowEngagement;
 
   await db.runTransaction(async (t) => {
     t.set(db.collection('research_games').doc(targetGameId), gameDoc);
@@ -1046,7 +1083,15 @@ export async function internalGetResearchGames(request: { data?: any; auth?: any
     throw new HttpsError('resource-exhausted', 'Rate limit exceeded. Please try again in a minute.');
   }
 
-  const { page = 1, pageSize = 20, difficulty, sourceType, organicOnly, mechanicsVersion } = request.data || {};
+  const {
+    page = 1,
+    pageSize = 20,
+    difficulty,
+    sourceType,
+    organicOnly,
+    mechanicsVersion,
+    excludeLowEngagement,
+  } = request.data || {};
   const parsedVersion = mechanicsVersion !== undefined ? Number(mechanicsVersion) : NaN;
   const validMechanicsVersion = Number.isInteger(parsedVersion) && parsedVersion >= 1 ? parsedVersion : undefined;
   return await buildPublicResearchDataset(db, {
@@ -1056,6 +1101,7 @@ export async function internalGetResearchGames(request: { data?: any; auth?: any
     sourceType,
     organicOnly: !!organicOnly,
     mechanicsVersion: validMechanicsVersion,
+    excludeLowEngagement: !!excludeLowEngagement,
   });
 }
 
@@ -2651,13 +2697,119 @@ async function notifySuperAdminsOfFeedback(
   }
 }
 
+const RATING_TOKEN_REGEX = /^[a-zA-Z0-9_-]{16,128}$/;
+
+function resolveFeedbackDocumentId(ratingToken: unknown): { feedbackId: string; isDeterministic: boolean } {
+  const rawToken = typeof ratingToken === 'string' ? ratingToken.trim() : '';
+  if (RATING_TOKEN_REGEX.test(rawToken)) {
+    const hash = createHash('sha256').update(rawToken).digest('hex').slice(0, 24);
+    return { feedbackId: `rating_${hash}`, isDeterministic: true };
+  }
+  return { feedbackId: db.collection('feedback').doc().id, isDeterministic: false };
+}
+
+function buildMergedFeedbackRecord(params: {
+  feedbackId: string;
+  cleanCategory: string;
+  cleanRating: number;
+  cleanComment: string;
+  cleanEmail?: string;
+  authName?: unknown;
+  existingData?: Record<string, any>;
+  now: Timestamp;
+}): { feedbackData: Record<string, any>; mergedComment: string } {
+  const { feedbackId, cleanCategory, cleanRating, cleanComment, cleanEmail, authName, existingData, now } = params;
+  const mergedComment = cleanComment || String(existingData?.comment || '');
+  const feedbackData: Record<string, any> = {
+    id: feedbackId,
+    category: cleanCategory,
+    rating: cleanRating,
+    comment: mergedComment,
+    status: existingData?.status || 'new',
+    createdAt: existingData?.createdAt || now,
+    updatedAt: now,
+  };
+
+  if (existingData?.aiAnalysis !== undefined) {
+    feedbackData.aiAnalysis = existingData.aiAnalysis;
+  }
+  if (existingData?.adminNotified === true) {
+    feedbackData.adminNotified = true;
+  }
+  if (cleanEmail) {
+    feedbackData.userEmail = cleanEmail;
+    feedbackData.userName = String(authName || cleanEmail.split('@')[0]).slice(0, 100);
+  } else if (existingData?.userEmail) {
+    feedbackData.userEmail = existingData.userEmail;
+    if (existingData.userName) {
+      feedbackData.userName = existingData.userName;
+    }
+  }
+
+  return { feedbackData, mergedComment };
+}
+
+function isTestFeedbackPayload(
+  isTest: unknown,
+  callerEmail: unknown,
+  cleanEmail: string | undefined,
+  cleanComment: string,
+): boolean {
+  return (
+    isTest === true ||
+    isTestEmail(typeof callerEmail === 'string' ? callerEmail : undefined) ||
+    (cleanEmail !== undefined && isTestEmail(cleanEmail)) ||
+    /^(E2E|Cypress Test)/i.test(cleanComment)
+  );
+}
+
+async function processFeedbackSideEffects(params: {
+  feedbackRef: admin.firestore.DocumentReference;
+  feedbackData: Record<string, any>;
+  existingData?: Record<string, any>;
+  cleanCategory: string;
+  cleanRating: number;
+  cleanComment: string;
+  mergedComment: string;
+  cleanEmail?: string;
+}): Promise<void> {
+  const {
+    feedbackRef,
+    feedbackData,
+    existingData,
+    cleanCategory,
+    cleanRating,
+    cleanComment,
+    mergedComment,
+    cleanEmail,
+  } = params;
+  const shouldRunGemini =
+    cleanComment.length >= 3 && (!existingData?.aiAnalysis || cleanComment !== existingData?.comment);
+  if (shouldRunGemini) {
+    feedbackData.aiAnalysis = await runFeedbackGeminiAnalysis(feedbackRef, cleanCategory, cleanRating, cleanComment);
+  }
+
+  const shouldNotifyAdmins = (cleanComment.length >= 3 || Boolean(cleanEmail)) && existingData?.adminNotified !== true;
+  if (shouldNotifyAdmins) {
+    const effectiveEmail = cleanEmail || existingData?.userEmail;
+    await notifySuperAdminsOfFeedback(
+      cleanCategory,
+      cleanRating,
+      mergedComment,
+      feedbackData.aiAnalysis,
+      effectiveEmail,
+    );
+    await feedbackRef.set({ adminNotified: true }, { merge: true });
+  }
+}
+
 export async function internalSubmitFeedback(
   data: any,
   auth?: { uid?: string; token?: Record<string, any> },
   rawRequest?: any,
-): Promise<{ success: boolean; status?: string }> {
-  enforceCallableRateLimit({ rawRequest, auth }, 'submitFeedback', 5);
-  const { category, rating, comment, email, isTest } = data || {};
+): Promise<{ success: boolean; status?: string; id?: string; updated?: boolean }> {
+  enforceCallableRateLimit({ rawRequest, auth }, 'submitFeedback', 60);
+  const { category, rating, comment, email, isTest, ratingToken } = data || {};
   if (!category || rating === undefined) {
     throw new HttpsError('invalid-argument', 'Missing feedback fields');
   }
@@ -2673,41 +2825,38 @@ export async function internalSubmitFeedback(
     throw new HttpsError('invalid-argument', 'Missing feedback category');
   }
 
-  const callerEmail = auth?.token?.email;
-  const isTestPayload =
-    isTest === true ||
-    isTestEmail(callerEmail) ||
-    (cleanEmail !== undefined && isTestEmail(cleanEmail)) ||
-    /^(E2E|Cypress Test)/i.test(cleanComment);
-  if (isTestPayload) {
+  if (isTestFeedbackPayload(isTest, auth?.token?.email, cleanEmail, cleanComment)) {
     return { success: true, status: 'skipped_test_data' };
   }
 
-  const feedbackId = db.collection('feedback').doc().id;
+  const { feedbackId, isDeterministic } = resolveFeedbackDocumentId(ratingToken);
   const feedbackRef = db.collection('feedback').doc(feedbackId);
-  const feedbackData: any = {
-    id: feedbackId,
-    category: cleanCategory,
-    rating: cleanRating,
-    comment: cleanComment,
-    status: 'new',
-    createdAt: Timestamp.now(),
-    updatedAt: Timestamp.now(),
-  };
+  const existingSnap = isDeterministic ? await feedbackRef.get() : null;
+  const existingData = existingSnap?.exists ? existingSnap.data() : undefined;
+  const { feedbackData, mergedComment } = buildMergedFeedbackRecord({
+    feedbackId,
+    cleanCategory,
+    cleanRating,
+    cleanComment,
+    cleanEmail,
+    authName: auth?.token?.name,
+    existingData,
+    now: Timestamp.now(),
+  });
 
-  if (cleanEmail) {
-    feedbackData.userEmail = cleanEmail;
-    feedbackData.userName = String(auth?.token?.name || cleanEmail.split('@')[0]).slice(0, 100);
-  }
+  await feedbackRef.set(feedbackData, { merge: true });
+  await processFeedbackSideEffects({
+    feedbackRef,
+    feedbackData,
+    existingData,
+    cleanCategory,
+    cleanRating,
+    cleanComment,
+    mergedComment,
+    cleanEmail,
+  });
 
-  await feedbackRef.set(feedbackData);
-  feedbackData.aiAnalysis =
-    cleanComment.length >= 3
-      ? await runFeedbackGeminiAnalysis(feedbackRef, cleanCategory, cleanRating, cleanComment)
-      : null;
-  await notifySuperAdminsOfFeedback(cleanCategory, cleanRating, cleanComment, feedbackData.aiAnalysis, cleanEmail);
-
-  return { success: true };
+  return { success: true, id: feedbackId, updated: Boolean(existingSnap?.exists) };
 }
 
 export const submitFeedback = onCall(

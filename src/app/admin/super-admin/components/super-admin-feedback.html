@@ -31,7 +31,13 @@
               @if (item.userEmail) {
                 <div class="text-xs text-gray-400 font-mono">{{ item.userEmail }}</div>
               }
-              <div class="mt-2 text-gray-200 leading-relaxed">{{ item.comment }}</div>
+              @if ((item.comment || '').trim()) {
+                <div class="mt-2 text-gray-200 leading-relaxed">{{ item.comment }}</div>
+              } @else {
+                <div class="mt-2 text-gray-400 italic text-xs" data-testid="feedback-star-only">
+                  Nur Sterne-Bewertung (ohne Kommentar)
+                </div>
+              }
               @if (item.aiAnalysis) {
                 <div class="mt-2.5 p-3 bg-gray-950 rounded-lg text-xs border border-gray-800 space-y-1">
                   <div class="text-emerald-400 font-semibold">KI-Zusammenfassung:</div>

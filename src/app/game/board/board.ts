@@ -284,6 +284,8 @@ export class Board implements OnInit, OnDestroy {
   };
   includeFeedbackEmail = true;
   isSubmittingFeedback = false;
+  isSavingStarRating = false;
+  savedStarRating: number | null = null;
   feedbackSubmitted = false;
   showFeedbackModal = false;
   feedbackErrorMessage: string | null = null;
@@ -291,6 +293,11 @@ export class Board implements OnInit, OnDestroy {
   feedbackSuccessToast: string | null = null;
   private feedbackToastTimeout: ReturnType<typeof setTimeout> | null = null;
   private gameEndFeedbackOpenedTracked = false;
+  private gameEndFeedbackSubmittedTracked = false;
+  private gameEndRatingToken: string | null = null;
+  private pendingGameEndStarRating: number | null = null;
+  private starRatingSyncInFlight = false;
+  private starRatingSyncPromise: Promise<void> | null = null;
 
   openFeedbackModal(): void {
     this.feedbackErrorMessage = null;
@@ -304,6 +311,41 @@ export class Board implements OnInit, OnDestroy {
     this.isSubmittingFeedback = false;
   }
 
+  private getOrCreateGameEndRatingToken(): string {
+    if (!this.gameEndRatingToken) {
+      const uuid = globalThis.crypto?.randomUUID?.();
+      if (uuid && /^[a-zA-Z0-9_-]{16,128}$/.test(uuid)) {
+        this.gameEndRatingToken = uuid;
+      } else {
+        const randA = Math.random().toString(36).slice(2).padEnd(12, '0');
+        const randB = Math.random().toString(36).slice(2).padEnd(12, '0');
+        this.gameEndRatingToken = `rt_${Date.now().toString(36)}_${randA}${randB}`.slice(0, 40);
+      }
+    }
+    return this.gameEndRatingToken;
+  }
+
+  private resetGameEndFeedbackState(): void {
+    this.feedback = {
+      category: 'other',
+      rating: 0,
+      comment: '',
+      email: '',
+    };
+    this.isSubmittingFeedback = false;
+    this.isSavingStarRating = false;
+    this.savedStarRating = null;
+    this.feedbackSubmitted = false;
+    this.showGameEndFeedbackForm = false;
+    this.gameEndFeedbackError = null;
+    this.gameEndFeedbackOpenedTracked = false;
+    this.gameEndFeedbackSubmittedTracked = false;
+    this.gameEndRatingToken = null;
+    this.pendingGameEndStarRating = null;
+    this.starRatingSyncInFlight = false;
+    this.starRatingSyncPromise = null;
+  }
+
   selectGameEndRating(star: number): void {
     this.feedback.rating = star;
     this.gameEndFeedbackError = null;
@@ -314,6 +356,70 @@ export class Board implements OnInit, OnDestroy {
       this.gameEndFeedbackOpenedTracked = true;
       this.telemetry.trackEvent('feedback_opened');
     }
+    this.pendingGameEndStarRating = star;
+    this.syncGameEndStarRating();
+  }
+
+  private async persistGameEndStarRating(ratingToSave: number, token: string): Promise<boolean> {
+    try {
+      await this.gameService.submitFeedback({
+        category: this.feedback.category,
+        rating: ratingToSave,
+        comment: '',
+        ratingToken: token,
+      });
+      if (this.gameEndRatingToken !== token) {
+        return false;
+      }
+      this.savedStarRating = ratingToSave;
+      this.gameEndFeedbackError = null;
+      if (!this.gameEndFeedbackSubmittedTracked) {
+        this.gameEndFeedbackSubmittedTracked = true;
+        this.telemetry.trackEvent('feedback_submitted');
+      }
+      return true;
+    } catch (error) {
+      if (this.gameEndRatingToken !== token) {
+        return false;
+      }
+      console.error('Failed to save star rating:', error);
+      if (this.pendingGameEndStarRating === null) {
+        this.gameEndFeedbackError = 'Bewertung konnte nicht gespeichert werden. Bitte versuche es später erneut.';
+      }
+      return true;
+    }
+  }
+
+  private syncGameEndStarRating(): Promise<void> {
+    if (this.starRatingSyncInFlight && this.starRatingSyncPromise) {
+      return this.starRatingSyncPromise;
+    }
+    this.starRatingSyncInFlight = true;
+    this.isSavingStarRating = true;
+    this.cdr.detectChanges();
+
+    const runQueue = async (): Promise<void> => {
+      try {
+        while (this.pendingGameEndStarRating !== null) {
+          const ratingToSave = this.pendingGameEndStarRating;
+          this.pendingGameEndStarRating = null;
+          const token = this.getOrCreateGameEndRatingToken();
+          const shouldContinue = await this.persistGameEndStarRating(ratingToSave, token);
+          if (!shouldContinue) {
+            return;
+          }
+          this.cdr.detectChanges();
+        }
+      } finally {
+        this.starRatingSyncInFlight = false;
+        this.starRatingSyncPromise = null;
+        this.isSavingStarRating = false;
+        this.cdr.detectChanges();
+      }
+    };
+
+    this.starRatingSyncPromise = runQueue();
+    return this.starRatingSyncPromise;
   }
 
   openGameEndFeedbackForm(): void {
@@ -470,6 +576,8 @@ export class Board implements OnInit, OnDestroy {
     }
     this.isSubmittingFeedback = true;
     this.gameEndFeedbackError = null;
+    this.pendingGameEndStarRating = null;
+    const token = this.getOrCreateGameEndRatingToken();
     const user = this.authService.currentUser;
     const loggedInEmail = user && !user.isAnonymous && user.email ? user.email : null;
     const contactEmail = loggedInEmail
@@ -477,27 +585,43 @@ export class Board implements OnInit, OnDestroy {
         ? loggedInEmail
         : undefined
       : this.feedback.email?.trim() || undefined;
-    this.gameService
-      .submitFeedback({
-        category: this.feedback.category,
-        rating: this.feedback.rating,
-        comment: this.feedback.comment,
-        ...(contactEmail ? { email: contactEmail } : {}),
-      })
-      .then(() => {
-        this.isSubmittingFeedback = false;
-        this.feedbackSubmitted = true;
-        this.showGameEndFeedbackForm = false;
-        this.gameEndFeedbackError = null;
-        this.telemetry.trackEvent('feedback_submitted');
-        this.cdr.detectChanges();
-      })
-      .catch((error) => {
-        this.isSubmittingFeedback = false;
-        console.error('Failed to submit feedback:', error);
-        this.gameEndFeedbackError = 'Feedback konnte nicht gesendet werden. Bitte versuche es später erneut.';
-        this.cdr.detectChanges();
+    const payload = {
+      category: this.feedback.category,
+      rating: this.feedback.rating,
+      comment: this.feedback.comment,
+      ratingToken: token,
+      ...(contactEmail ? { email: contactEmail } : {}),
+    };
+
+    const runSubmit = () =>
+      this.gameService
+        .submitFeedback(payload)
+        .then(() => {
+          this.isSubmittingFeedback = false;
+          this.savedStarRating = payload.rating;
+          this.feedbackSubmitted = true;
+          this.showGameEndFeedbackForm = false;
+          this.gameEndFeedbackError = null;
+          if (!this.gameEndFeedbackSubmittedTracked) {
+            this.gameEndFeedbackSubmittedTracked = true;
+            this.telemetry.trackEvent('feedback_submitted');
+          }
+          this.cdr.detectChanges();
+        })
+        .catch((error) => {
+          this.isSubmittingFeedback = false;
+          console.error('Failed to submit feedback:', error);
+          this.gameEndFeedbackError = 'Feedback konnte nicht gesendet werden. Bitte versuche es später erneut.';
+          this.cdr.detectChanges();
+        });
+
+    if (this.starRatingSyncPromise) {
+      this.starRatingSyncPromise.finally(() => {
+        runSubmit();
       });
+    } else {
+      runSubmit();
+    }
   }
 
   toggleLabels() {
@@ -739,6 +863,9 @@ export class Board implements OnInit, OnDestroy {
     const targetUid = params.playerUid as string;
 
     if (activeGameId) {
+      if (this.gameId && this.gameId !== activeGameId) {
+        this.resetGameEndFeedbackState();
+      }
       this.gameId = activeGameId;
       if (allowPublicReadOnly) {
         this.isReadOnly = true;
@@ -778,6 +905,9 @@ export class Board implements OnInit, OnDestroy {
   }
 
   handlePlayerLogin(credentials: { gameId: string; playerNumber: string; pin: string }) {
+    if (this.gameId && this.gameId !== credentials.gameId) {
+      this.resetGameEndFeedbackState();
+    }
     this.gameId = credentials.gameId;
     this.playerNumber = credentials.playerNumber;
     this.pin = credentials.pin;

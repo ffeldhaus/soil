@@ -91,6 +91,7 @@ export class GameService {
         sourceType?: string;
         organicOnly?: boolean;
         mechanicsVersion?: number;
+        excludeLowEngagement?: boolean;
       },
       PublicResearchDatasetResponse
     >(this.functions, 'getResearchGames');
@@ -176,10 +177,10 @@ export class GameService {
   }
   private get submitFeedbackFn() {
     if (!this.functions || typeof window === 'undefined') return null;
-    return httpsCallable<{ category: string; rating: number; comment: string; email?: string }, void>(
-      this.functions,
-      'submitFeedback',
-    );
+    return httpsCallable<
+      { category: string; rating: number; comment: string; email?: string; ratingToken?: string },
+      void
+    >(this.functions, 'submitFeedback');
   }
   private get getAllFeedbackFn() {
     if (!this.functions || typeof window === 'undefined') return null;
@@ -625,7 +626,13 @@ export class GameService {
   async getResearchGames(
     page: number,
     pageSize: number,
-    filters?: { difficulty?: string; sourceType?: string; organicOnly?: boolean; mechanicsVersion?: number },
+    filters?: {
+      difficulty?: string;
+      sourceType?: string;
+      organicOnly?: boolean;
+      mechanicsVersion?: number;
+      excludeLowEngagement?: boolean;
+    },
   ): Promise<PublicResearchDatasetResponse> {
     if (this.isTestMode()) {
       return this.getMockResearchDataset(filters);
@@ -644,6 +651,7 @@ export class GameService {
         sourceType?: string;
         organicOnly?: boolean;
         mechanicsVersion?: number;
+        excludeLowEngagement?: boolean;
       } = { page, pageSize };
       if (filters?.difficulty) payload.difficulty = filters.difficulty;
       if (filters?.sourceType) payload.sourceType = filters.sourceType;
@@ -651,6 +659,7 @@ export class GameService {
       if (typeof filters?.mechanicsVersion === 'number' && Number.isInteger(filters.mechanicsVersion)) {
         payload.mechanicsVersion = filters.mechanicsVersion;
       }
+      if (filters?.excludeLowEngagement) payload.excludeLowEngagement = true;
       const result = await fn(payload);
       return result.data;
     } catch (error: unknown) {
@@ -884,7 +893,13 @@ export class GameService {
     }
   }
 
-  async submitFeedback(feedback: { category: string; rating: number; comment: string; email?: string }): Promise<void> {
+  async submitFeedback(feedback: {
+    category: string;
+    rating: number;
+    comment: string;
+    email?: string;
+    ratingToken?: string;
+  }): Promise<void> {
     if (this.isTestMode()) {
       if (window.console) console.warn('Mock: Feedback submitted', feedback);
       return;
@@ -1182,11 +1197,30 @@ export class GameService {
     };
   }
 
+  private matchesMockResearchFilters(
+    g: Game,
+    filters?: {
+      difficulty?: string;
+      sourceType?: string;
+      organicOnly?: boolean;
+      mechanicsVersion?: number;
+      excludeLowEngagement?: boolean;
+    },
+  ): boolean {
+    if (filters?.difficulty && g.settings.difficulty !== filters.difficulty) return false;
+    if (filters?.sourceType && g.sourceType !== filters.sourceType) return false;
+    if (filters?.organicOnly && g.id !== 'research_local-1') return false;
+    if (filters?.mechanicsVersion && (g.mechanicsVersion || 3) !== filters.mechanicsVersion) return false;
+    if (filters?.excludeLowEngagement && g.isLowEngagement) return false;
+    return true;
+  }
+
   private getMockResearchDataset(filters?: {
     difficulty?: string;
     sourceType?: string;
     organicOnly?: boolean;
     mechanicsVersion?: number;
+    excludeLowEngagement?: boolean;
   }): PublicResearchDatasetResponse {
     const localHistory = this.createMockHistory(8, 2); // playerIndex=2 -> organic=true
     const cloudHistory1 = this.createMockHistory(10, 1); // playerIndex=1 -> organic=false
@@ -1271,13 +1305,7 @@ export class GameService {
       },
     };
 
-    const allGames = [game1, game2].filter((g) => {
-      if (filters?.difficulty && g.settings.difficulty !== filters.difficulty) return false;
-      if (filters?.sourceType && g.sourceType !== filters.sourceType) return false;
-      if (filters?.organicOnly && g.id !== 'research_local-1') return false;
-      if (filters?.mechanicsVersion && (g.mechanicsVersion || 3) !== filters.mechanicsVersion) return false;
-      return true;
-    });
+    const allGames = [game1, game2].filter((g) => this.matchesMockResearchFilters(g, filters));
 
     const summary: PublicResearchSummary = {
       totalGames: allGames.length,

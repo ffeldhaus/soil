@@ -75,6 +75,15 @@ describe('ResearchComponent', () => {
           sourceType: 'cloud',
           mechanicsVersion: 2,
           currentRoundNumber: 10,
+          isLowEngagement: true,
+          engagement: {
+            roundsPlayed: 10,
+            parcelChangeRounds: 1,
+            decisionChangeRounds: 1,
+            totalChangedSlots: 12,
+            changeRate: 0.111,
+            isLowEngagement: true,
+          },
           config: { numPlayers: 2, numRounds: 10, numAi: 0 },
           settings: { length: 10, difficulty: 'hard', playerLabel: 'Team' },
           createdAt: new Date('2026-03-12T10:00:00Z'),
@@ -159,6 +168,7 @@ describe('ResearchComponent', () => {
       sourceType: undefined,
       organicOnly: undefined,
       mechanicsVersion: undefined,
+      excludeLowEngagement: undefined,
     });
     expect(component.researchGames.length).toBe(2);
     expect(component.summary?.totalGames).toBe(2);
@@ -197,19 +207,35 @@ describe('ResearchComponent', () => {
     );
   });
 
-  it('should pass filter criteria including mechanicsVersion when filters change', async () => {
+  it('should pass filter criteria including mechanicsVersion and excludeLowEngagement when filters change', async () => {
     component.filterDifficulty = 'normal';
     component.filterSourceType = 'local';
     component.filterOrganicOnly = true;
     component.filterMechanicsVersion = '3';
+    component.filterExcludeLowEngagement = true;
     await component.loadDataset();
+    fixture.detectChanges();
 
     expect(getResearchGamesSpy).toHaveBeenLastCalledWith(1, 50, {
       difficulty: 'normal',
       sourceType: 'local',
       organicOnly: true,
       mechanicsVersion: 3,
+      excludeLowEngagement: true,
     });
+    expect(component.apiCsvDownloadUrl).toContain('excludeLowEngagement=true');
+    expect(component.apiJsonDownloadUrl).toContain('excludeLowEngagement=true');
+  });
+
+  it('should render low-engagement indicator with tooltip on flagged rows and document excludeLowEngagement', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    const badges = el.querySelectorAll('[data-testid="game-low-engagement-badge"]');
+    expect(badges.length).toBe(1);
+    expect(badges[0].textContent?.trim()).toBe('Wenig Interaktion');
+    expect(badges[0].getAttribute('title')).toBe('1 Parzellenwechsel, 12 geänderte Felder');
+    expect(el.querySelector('[data-testid="research-api-mcp-section"]')?.textContent).toContain(
+      'excludeLowEngagement=true',
+    );
   });
 
   it('should navigate to read-only board replay when inspectGame is called', () => {
@@ -230,6 +256,8 @@ describe('ResearchComponent', () => {
     const lines = csv.split('\n');
     expect(lines.length).toBe(2); // Header + 1 round row
     expect(lines[0]).toContain('gameId,mechanicsVersion,sourceType,difficulty,totalRounds,playerUid,displayName');
+    expect(lines[0].endsWith(',is_low_engagement,parcel_change_rounds,total_changed_slots')).toBe(true);
     expect(lines[1]).toContain('research_local-1,3,local,normal,8,player-research_local-1-1,Team 1');
+    expect(lines[1].endsWith(',false,0,0')).toBe(true);
   });
 });

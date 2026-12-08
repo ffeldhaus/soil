@@ -310,8 +310,8 @@ describe('GameService', () => {
     });
   });
 
-  it('should submit feedback', async () => {
-    const feedback = { category: 'interface', rating: 5, comment: 'Good' };
+  it('should submit feedback including optional ratingToken', async () => {
+    const feedback = { category: 'interface', rating: 5, comment: 'Good', ratingToken: 'token-1234567890abcdef' };
     await service.submitFeedback(feedback);
 
     expect(mockCallables.submitFeedback).toHaveBeenCalledWith(feedback);
@@ -405,6 +405,7 @@ describe('GameService', () => {
       sourceType: 'local',
       organicOnly: true,
       mechanicsVersion: 3,
+      excludeLowEngagement: true,
     });
 
     expect(res.total).toBe(1);
@@ -415,6 +416,7 @@ describe('GameService', () => {
       sourceType: 'local',
       organicOnly: true,
       mechanicsVersion: 3,
+      excludeLowEngagement: true,
     });
   });
 });
