@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unpublished]
+## [3.8.0] - 2026-12-08
 ### Added
 - **Qualitätsmarkierung & Filter für Spiele mit geringer Interaktion in Forschungsdaten** (`functions/src/research.service.ts`, `functions/src/index.ts`, `src/app/types.ts`, `src/app/game/game.service.ts`, `src/app/admin/super-admin/*`, `src/app/research/*`): Deterministische Berechnung von `engagement` (`parcelChangeRounds`, `decisionChangeRounds`, `totalChangedSlots`, `changeRate`, `isLowEngagement`) rückwirkend für alle bestehenden Forschungsdatensätze sowie Persistenz bei neuen Uploads; neuer Filter *„Wenig Interaktion ausblenden“* samt Hinweis-Kennzeichnung unter `/admin/super` und `/research`, Query-Parameter `?excludeLowEngagement=true` in `/api/research`, ergänzte CSV-Spalten (`is_low_engagement`, `parcel_change_rounds`, `total_changed_slots`) sowie Filter-Parameter für MCP-Tools.
 - **Sofortige, überschreibbare 5-Sterne-Bewertung am Spielende** (`src/app/game/board/board.*`, `src/app/types.ts`, `src/app/game/game.service.ts`, `functions/src/index.ts`, `src/app/admin/super-admin/*`, `src/app/privacy/privacy.html`): Klicks auf 1–5 Sterne im Spielende-Modal speichern die anonyme Bewertung sofort per idempotentem Upsert über ein rein temporäres In-Memory-`ratingToken` (ohne Cookies oder Browser-Speicher); erneutes Klicken überschreibt die vorherige Sternwahl im selben Dokument, optionale Kommentare ergänzen dasselbe Dokument.
