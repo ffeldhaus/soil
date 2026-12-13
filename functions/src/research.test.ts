@@ -949,6 +949,70 @@ describe('Public Research Service, API & MCP Server', () => {
       expect(mixedEng.isLowEngagement).to.be.false;
       expect(mixedEng.parcelChangeRounds).to.equal(4);
       expect(mixedEng.totalChangedSlots).to.equal(40);
+
+      // 6-round genuine 2-year crop-rotation strategy (2 large parcel rebuilds + bio toggle -> 3 decision changes, >=40 slots)
+      const layoutA = makeParcels('Grass', Object.fromEntries([...Array(24).keys()].map((i) => [i, 'Pea'])));
+      const layoutB = makeParcels('Grass', Object.fromEntries([...Array(16).keys()].map((i) => [i, 'Potato'])));
+      const layoutC = makeParcels('Grass', Object.fromEntries([...Array(24).keys()].map((i) => [i, 'Potato'])));
+      const twoYearRotationGame = {
+        ...makeEngagedGame('research_local-rot'),
+        engagement: {
+          roundsPlayed: 6,
+          parcelChangeRounds: 2,
+          decisionChangeRounds: 3,
+          totalChangedSlots: 40,
+          changeRate: 0.4,
+          isLowEngagement: true, // stale persisted boolean must be re-evaluated cleanly
+        },
+        players: {
+          'player-rot-1': {
+            uid: 'player-rot-1',
+            displayName: 'Team 1',
+            isAi: false,
+            playerNumber: 1,
+            capital: 301654,
+            currentRound: 6,
+            avgSoil: 81,
+            avgNutrition: 90,
+            history: [
+              { number: 1, decision: { organic: false, parcels: layoutA }, result: { capital: 95000 } },
+              { number: 2, decision: { organic: true, parcels: layoutA }, result: { capital: 111000 } },
+              { number: 3, decision: { organic: false, parcels: layoutB }, result: { capital: 229000 } },
+              { number: 4, decision: { organic: false, parcels: layoutB }, result: { capital: 217000 } },
+              { number: 5, decision: { organic: false, parcels: layoutC }, result: { capital: 350000 } },
+              { number: 6, decision: { organic: false, parcels: layoutC }, result: { capital: 301654 } },
+            ],
+          },
+        },
+      };
+      const rotSanitized = sanitizeResearchGameForPublic(twoYearRotationGame);
+      expect(rotSanitized.engagement.parcelChangeRounds).to.equal(2);
+      expect(rotSanitized.engagement.decisionChangeRounds).to.equal(3);
+      expect(rotSanitized.engagement.totalChangedSlots).to.equal(32);
+      // 32 slots < 40 -> still flagged; with >=40 slots (e.g. 64 slots) it is NOT low-engagement
+      const layoutBFull = makeParcels('Potato');
+      const layoutCFull = makeParcels('Grass');
+      const highSlotTwoYear = {
+        ...twoYearRotationGame,
+        players: {
+          'player-rot-1': {
+            ...twoYearRotationGame.players['player-rot-1'],
+            history: [
+              { number: 1, decision: { organic: false, parcels: layoutA }, result: { capital: 95000 } },
+              { number: 2, decision: { organic: true, parcels: layoutA }, result: { capital: 111000 } },
+              { number: 3, decision: { organic: false, parcels: layoutBFull }, result: { capital: 229000 } },
+              { number: 4, decision: { organic: false, parcels: layoutBFull }, result: { capital: 217000 } },
+              { number: 5, decision: { organic: false, parcels: layoutCFull }, result: { capital: 350000 } },
+              { number: 6, decision: { organic: false, parcels: layoutCFull }, result: { capital: 301654 } },
+            ],
+          },
+        },
+      };
+      const highSlotSanitized = sanitizeResearchGameForPublic(highSlotTwoYear);
+      expect(highSlotSanitized.engagement.parcelChangeRounds).to.equal(2);
+      expect(highSlotSanitized.engagement.decisionChangeRounds).to.equal(3);
+      expect(highSlotSanitized.engagement.totalChangedSlots).to.equal(80);
+      expect(highSlotSanitized.isLowEngagement).to.be.false;
     });
 
     it('hydrates engagement retroactively and filters excludeLowEngagement across callable, REST, CSV & MCP', async () => {

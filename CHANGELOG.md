@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unpublished]
+### Changed
+- **5-Sterne-Bewertung im Spielende-Modal direkt sichtbar (Above the Fold)** (`src/app/game/board/board.html`): Die sofort speichernde 5-Sterne-Leiste sitzt nun direkt unter der eigenen Ergebnis-Karte und oberhalb von Podium und Abschluss-Rangliste, sodass sie ohne Scrollen sofort ins Auge fällt.
+- **Kalibrierung der `isLowEngagement`-Schwelle für 6-Runden-Fruchtfolgen** (`functions/src/research.service.ts`, `functions/src/research.test.ts`): Partien mit `2` Parzellenwechseln gelten nur noch dann als geringe Interaktion, wenn zugleich höchstens `2` Gesamt-Entscheidungswechsel, weniger als `40` geänderte Parzellen-Slots oder eine Wechselquote unter `30 %` vorliegen (verhindert Fehlmarkierungen echter 2-Jahres-Fruchtfolgen und wird auch bei bereits persistierten Datensätzen dynamisch neu bewertet).
+- Frontend- und Backend-Abhängigkeiten (`@angular/{build,cli,ssr}`, `@capacitor/*`, `@types/node`, `firebase-tools`, `postcss`, `zone.js`) innerhalb der Semver-Grenzen aktualisiert (`package-lock.json`, `functions/package-lock.json`).
+
 ## [3.8.0] - 2026-12-08
 ### Added
 - **Qualitätsmarkierung & Filter für Spiele mit geringer Interaktion in Forschungsdaten** (`functions/src/research.service.ts`, `functions/src/index.ts`, `src/app/types.ts`, `src/app/game/game.service.ts`, `src/app/admin/super-admin/*`, `src/app/research/*`): Deterministische Berechnung von `engagement` (`parcelChangeRounds`, `decisionChangeRounds`, `totalChangedSlots`, `changeRate`, `isLowEngagement`) rückwirkend für alle bestehenden Forschungsdatensätze sowie Persistenz bei neuen Uploads; neuer Filter *„Wenig Interaktion ausblenden“* samt Hinweis-Kennzeichnung unter `/admin/super` und `/research`, Query-Parameter `?excludeLowEngagement=true` in `/api/research`, ergänzte CSV-Spalten (`is_low_engagement`, `parcel_change_rounds`, `total_changed_slots`) sowie Filter-Parameter für MCP-Tools.

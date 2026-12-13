@@ -298,6 +298,20 @@ function countChangedSlots(prevCrops: string[], curCrops: string[]): number {
   return changed;
 }
 
+export function evaluateIsLowEngagement(metrics: Omit<ResearchEngagementMetrics, 'isLowEngagement'>): boolean {
+  if (metrics.roundsPlayed < 3) return false;
+  if (metrics.parcelChangeRounds <= 1) return true;
+  if (
+    metrics.parcelChangeRounds <= 2 &&
+    (metrics.decisionChangeRounds <= 2 || metrics.totalChangedSlots < 40 || metrics.changeRate < 0.3)
+  ) {
+    return true;
+  }
+  if (metrics.roundsPlayed >= 8 && metrics.changeRate < 0.25) return true;
+  if (metrics.totalChangedSlots < 15) return true;
+  return false;
+}
+
 function computePlayerEngagement(player: any): ResearchEngagementMetrics {
   const rounds = getSortedPlayerRounds(player);
   const roundsPlayed = rounds.length;
@@ -327,9 +341,13 @@ function computePlayerEngagement(player: any): ResearchEngagementMetrics {
   }
 
   const changeRate = roundsPlayed > 1 ? Number((parcelChangeRounds / (roundsPlayed - 1)).toFixed(3)) : 0;
-  const isLowEngagement =
-    roundsPlayed >= 3 &&
-    (parcelChangeRounds <= 2 || (roundsPlayed >= 8 && changeRate < 0.25) || totalChangedSlots < 15);
+  const isLowEngagement = evaluateIsLowEngagement({
+    roundsPlayed,
+    parcelChangeRounds,
+    decisionChangeRounds,
+    totalChangedSlots,
+    changeRate,
+  });
 
   return {
     roundsPlayed,
@@ -382,6 +400,9 @@ function isValidPersistedEngagement(val: any): val is ResearchEngagementMetrics 
 }
 
 function resolveResearchEngagement(gameDoc: any): ResearchEngagementMetrics {
+  if (gameDoc?.players && typeof gameDoc.players === 'object' && Object.keys(gameDoc.players).length > 0) {
+    return computeResearchEngagement(gameDoc);
+  }
   if (isValidPersistedEngagement(gameDoc?.engagement)) {
     const e = gameDoc.engagement;
     return {
@@ -390,7 +411,7 @@ function resolveResearchEngagement(gameDoc: any): ResearchEngagementMetrics {
       decisionChangeRounds: e.decisionChangeRounds,
       totalChangedSlots: e.totalChangedSlots,
       changeRate: e.changeRate,
-      isLowEngagement: e.isLowEngagement,
+      isLowEngagement: evaluateIsLowEngagement(e),
     };
   }
   return computeResearchEngagement(gameDoc);
