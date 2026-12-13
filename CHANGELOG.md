@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unpublished]
+## [3.8.1] - 2026-12-13
 ### Changed
 - **5-Sterne-Bewertung im Spielende-Modal direkt sichtbar (Above the Fold)** (`src/app/game/board/board.html`): Die sofort speichernde 5-Sterne-Leiste sitzt nun direkt unter der eigenen Ergebnis-Karte und oberhalb von Podium und Abschluss-Rangliste, sodass sie ohne Scrollen sofort ins Auge fällt.
 - **Kalibrierung der `isLowEngagement`-Schwelle für 6-Runden-Fruchtfolgen** (`functions/src/research.service.ts`, `functions/src/research.test.ts`): Partien mit `2` Parzellenwechseln gelten nur noch dann als geringe Interaktion, wenn zugleich höchstens `2` Gesamt-Entscheidungswechsel, weniger als `40` geänderte Parzellen-Slots oder eine Wechselquote unter `30 %` vorliegen (verhindert Fehlmarkierungen echter 2-Jahres-Fruchtfolgen und wird auch bei bereits persistierten Datensätzen dynamisch neu bewertet).
