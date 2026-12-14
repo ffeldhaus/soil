@@ -410,4 +410,18 @@ describe('Sync and Research Upload', () => {
     expect(storedDocs.size).to.equal(1);
     expect(storedRounds.size).to.equal(4);
   });
+
+  it('should reject local-to-cloud migration for temporary PIN player UIDs (player-*)', async () => {
+    let thrownError: any = null;
+    try {
+      await executeMigrateLocalGame('player-YKNtv9NUPfOXyywf5jx3-1', {
+        game: { id: 'local-abc123', status: 'in_progress', currentRoundNumber: 0 },
+        allRounds: {},
+      });
+    } catch (err) {
+      thrownError = err;
+    }
+    expect(thrownError).to.exist;
+    expect(thrownError.code).to.equal('permission-denied');
+  });
 });

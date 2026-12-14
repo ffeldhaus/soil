@@ -30,9 +30,15 @@ export class SyncService {
     this.initSyncListener();
   }
 
+  private canMigrateLocalGamesToCloud(
+    user: { uid?: string | null; isAnonymous?: boolean } | null | undefined,
+  ): boolean {
+    return Boolean(user && !user.isAnonymous && user.uid && !user.uid.startsWith('player-'));
+  }
+
   private initSyncListener() {
-    // Sync dormant or finished local games on login
-    this.authService.user$.pipe(filter((user) => !!user && !user.isAnonymous)).subscribe(() => {
+    // Sync dormant or finished local games on login for regular (non-anonymous, non-PIN-player) accounts
+    this.authService.user$.pipe(filter((user) => this.canMigrateLocalGamesToCloud(user))).subscribe(() => {
       this.syncLocalGames();
     });
 
@@ -41,8 +47,7 @@ export class SyncService {
       if (state?.game.status !== 'finished') {
         return;
       }
-      const user = this.authService.currentUser;
-      if (user && !user.isAnonymous) {
+      if (this.canMigrateLocalGamesToCloud(this.authService.currentUser)) {
         this.migrateSingleLocalGame(state.game);
       } else {
         this.uploadFinishedGameForResearch(state.game.id);
@@ -52,6 +57,7 @@ export class SyncService {
 
   private async migrateSingleLocalGame(game: any): Promise<void> {
     if (!this.migrateLocalGameFn || !game?.id || this.migratingGameIds.has(game.id)) return;
+    if (!this.canMigrateLocalGamesToCloud(this.authService.currentUser)) return;
     this.migratingGameIds.add(game.id);
     try {
       const fullState = await this.localGameService.loadGame(game.id);
@@ -70,7 +76,9 @@ export class SyncService {
   }
 
   async syncLocalGames() {
-    if (!this.migrateLocalGameFn || this.isSyncing) return;
+    if (!this.migrateLocalGameFn || this.isSyncing || !this.canMigrateLocalGamesToCloud(this.authService.currentUser)) {
+      return;
+    }
 
     this.isSyncing = true;
     try {

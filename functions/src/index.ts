@@ -259,6 +259,9 @@ export async function executeMigrateLocalGame(
   uid: string,
   gameData: any,
 ): Promise<{ success: boolean; gameId: string; status: 'created' | 'updated' | 'already_synced' }> {
+  if (!uid || uid.startsWith('player-')) {
+    throw new HttpsError('permission-denied', 'Temporary PIN player accounts cannot migrate local games to the cloud');
+  }
   if (!gameData?.game?.id || !gameData.allRounds) {
     throw new HttpsError('invalid-argument', 'Missing gameData');
   }
@@ -321,6 +324,9 @@ export async function executeMigrateLocalGame(
 
 export const migrateLocalGame = onCall({ memory: '512MiB' }, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Must be logged in');
+  if (request.auth.uid.startsWith('player-') || request.auth.token?.role === 'player') {
+    throw new HttpsError('permission-denied', 'Temporary PIN player accounts cannot migrate local games to the cloud');
+  }
   return executeMigrateLocalGame(request.auth.uid, request.data?.gameData);
 });
 

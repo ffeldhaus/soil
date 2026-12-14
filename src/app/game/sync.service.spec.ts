@@ -213,4 +213,28 @@ describe('SyncService', () => {
 
     expect(localGameService.deleteGame).not.toHaveBeenCalled();
   });
+
+  it('should NOT migrate local games to cloud for temporary PIN player accounts (player-*)', async () => {
+    const dormantGame = { id: 'local-r0', name: 'Hof 14.12.2026', status: 'in_progress' };
+    const finishedGame = { id: 'local-fin', name: 'Hof 14.12.2026', status: 'finished' };
+    const finishedState = { game: finishedGame, allRounds: {} };
+    localGameService.getLocalGames.mockResolvedValue([dormantGame, finishedGame]);
+    localGameService.loadGame.mockResolvedValue(finishedState);
+
+    // Simulate PIN player login (custom token -> isAnonymous: false, uid starts with player-)
+    userSubject.next({ uid: 'player-YKNtv9NUPfOXyywf5jx3-1', isAnonymous: false });
+    await service.syncLocalGames();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(mockMigrateFn).not.toHaveBeenCalled();
+    expect(localGameService.deleteGame).not.toHaveBeenCalled();
+
+    // Finishing a local game while logged in as PIN player still uploads anonymized research data, without cloud migration
+    localStateSubject.next(finishedState);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(mockUploadFn).toHaveBeenCalledWith({ gameData: finishedState });
+    expect(mockMigrateFn).not.toHaveBeenCalled();
+    expect(localGameService.deleteGame).not.toHaveBeenCalled();
+  });
 });
