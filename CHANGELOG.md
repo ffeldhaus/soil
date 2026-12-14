@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unpublished]
+## [3.8.2] - 2026-12-14
 ### Fixed
 - **Keine Cloud-Migration lokaler Spiele für temporäre PIN-Spieler-Accounts (`player-*`)** (`src/app/game/sync.service.ts`, `src/app/game/sync.service.spec.ts`, `functions/src/index.ts`, `functions/src/sync.test.ts`): Temporäre Multiplayer-PIN-Accounts migrieren nebenbei geöffnete lokale Spiele nun weder beim Login/Reconnect noch bei Spielende in die Cloud-Sammlung `games` (verhindert leere `migrated_player-...`-Geisterspiele im Klassenbetrieb und belässt den lokalen Spielstand im Browser; anonymisierte Forschungsdaten abgeschlossener lokaler Spiele werden weiterhin hochgeladen).
 
