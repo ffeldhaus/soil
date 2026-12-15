@@ -1112,7 +1112,11 @@ describe('Public Research Service, API & MCP Server', () => {
 
     it('persists engagement and isLowEngagement on internalAnonymizeAndUploadForResearch', async () => {
       const lowGame = makeLowEngagementGame('local-upload-low');
+      const playerObj = Object.values(lowGame.players)[0];
+      playerObj.history[0].decision.machines = 3;
+      (playerObj.history[0].result as any).machineRealLevel = 2.5;
       const savedDocs: any[] = [];
+      const savedRounds: Record<string, any> = {};
 
       const collectionStub = sandbox.stub(db, 'collection');
       const researchCollectionMock = {
@@ -1139,13 +1143,17 @@ describe('Public Research Service, API & MCP Server', () => {
           set: sandbox.stub().callsFake((ref: any, data: any) => {
             if (ref?.id?.startsWith('research_')) {
               savedDocs.push(data);
+            } else if (ref?.id?.startsWith('round_')) {
+              savedRounds[ref.id] = data;
             }
           }),
         };
         return await fn(tx);
       });
 
-      const res = await internalAnonymizeAndUploadForResearch(lowGame, {});
+      const res = await internalAnonymizeAndUploadForResearch(lowGame, {
+        [playerObj.uid]: [undefined, ...playerObj.history],
+      });
       expect(res.status).to.equal('uploaded');
       expect(savedDocs).to.have.length(1);
       expect(savedDocs[0].isLowEngagement).to.be.true;
@@ -1157,6 +1165,18 @@ describe('Public Research Service, API & MCP Server', () => {
         changeRate: 0.25,
         isLowEngagement: true,
       });
+
+      // Verify decision.machines and result.machineRealLevel survive anonymization & public sanitization
+      const anonPlayer = Object.values(savedDocs[0].players)[0] as any;
+      expect(anonPlayer.history[0].decision.machines).to.equal(3);
+      expect(anonPlayer.history[0].result.machineRealLevel).to.equal(2.5);
+      const round1Player = Object.values(savedRounds.round_1.playerData)[0] as any;
+      expect(round1Player.decision.machines).to.equal(3);
+      expect(round1Player.result.machineRealLevel).to.equal(2.5);
+      const publicDoc = sanitizeResearchGameForPublic(savedDocs[0]);
+      const publicPlayer = Object.values(publicDoc.players)[0];
+      expect(publicPlayer.history[0].decision?.machines).to.equal(3);
+      expect((publicPlayer.history[0].result as any)?.machineRealLevel).to.equal(2.5);
     });
   });
 });

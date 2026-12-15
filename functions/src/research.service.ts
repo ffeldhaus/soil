@@ -185,6 +185,9 @@ function sanitizeResearchHistoryResult(res: any): any {
     expenses: sanitizeResearchExpenses(res.expenses),
     events: sanitizeResearchEvents(res.events),
     harvestSummary: typeof res.harvestSummary === 'object' && res.harvestSummary ? res.harvestSummary : {},
+    ...(typeof res.machineRealLevel === 'number' && Number.isFinite(res.machineRealLevel)
+      ? { machineRealLevel: Number(res.machineRealLevel) }
+      : {}),
   };
 }
 

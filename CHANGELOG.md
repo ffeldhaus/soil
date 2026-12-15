@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unpublished]
+### Fixed
+- **Maschinen-Entscheidungen (`decision.machines` & `result.machineRealLevel`) in Forschungsdaten erhalten** (`functions/src/index.ts`, `functions/src/research.service.ts`, `functions/src/research.test.ts`): `sanitizeResearchDecision()`, `sanitizeResearchHistoryResult()` und `sanitizeResearchRoundSnapshot()` übernehmen nun `machines` (`0..4`) sowie `machineRealLevel` in `research_games` (Spieler-Historie, `rounds`-Subcollection und öffentliche API-/MCP-Exports) statt sie bei der Anonymisierung zu verwerfen.
+
 ## [3.8.2] - 2026-12-14
 ### Fixed
 - **Keine Cloud-Migration lokaler Spiele für temporäre PIN-Spieler-Accounts (`player-*`)** (`src/app/game/sync.service.ts`, `src/app/game/sync.service.spec.ts`, `functions/src/index.ts`, `functions/src/sync.test.ts`): Temporäre Multiplayer-PIN-Accounts migrieren nebenbei geöffnete lokale Spiele nun weder beim Login/Reconnect noch bei Spielende in die Cloud-Sammlung `games` (verhindert leere `migrated_player-...`-Geisterspiele im Klassenbetrieb und belässt den lokalen Spielstand im Browser; anonymisierte Forschungsdaten abgeschlossener lokaler Spiele werden weiterhin hochgeladen).

@@ -352,6 +352,7 @@ async function incrementGameAnalysisCounter() {
 function sanitizeResearchDecision(decision: any): any {
   if (!decision) return undefined;
   return {
+    machines: Math.min(4, Math.max(0, Math.round(Number(decision.machines || 0)))),
     organic: !!decision.organic,
     fertilizer: !!decision.fertilizer,
     pesticide: !!decision.pesticide,
@@ -389,6 +390,9 @@ function sanitizeResearchHistoryResult(result: any): any {
     expenses: sanitizeResearchExpenses(result.expenses),
     events: sanitizeResearchEvents(result.events),
     harvestSummary: typeof result.harvestSummary === 'object' ? result.harvestSummary : {},
+    ...(typeof result.machineRealLevel === 'number' && Number.isFinite(result.machineRealLevel)
+      ? { machineRealLevel: Number(result.machineRealLevel) }
+      : {}),
   };
 }
 
@@ -443,6 +447,9 @@ function sanitizeResearchRoundSnapshot(round: any): any {
           expenses: round.result.expenses,
           events: round.result.events,
           harvestSummary: round.result.harvestSummary,
+          ...(typeof round.result.machineRealLevel === 'number' && Number.isFinite(round.result.machineRealLevel)
+            ? { machineRealLevel: Number(round.result.machineRealLevel) }
+            : {}),
         }
       : undefined,
     parcelsSnapshot: Array.isArray(round.parcelsSnapshot)
