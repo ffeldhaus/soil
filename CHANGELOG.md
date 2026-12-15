@@ -3,6 +3,9 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unpublished]
+### Changed
+- Frontend-Abhängigkeit (`firebase-tools`) innerhalb der Semver-Grenzen aktualisiert (`package-lock.json`).
+
 ### Fixed
 - **Maschinen-Entscheidungen (`decision.machines` & `result.machineRealLevel`) in Forschungsdaten erhalten** (`functions/src/index.ts`, `functions/src/research.service.ts`, `functions/src/research.test.ts`): `sanitizeResearchDecision()`, `sanitizeResearchHistoryResult()` und `sanitizeResearchRoundSnapshot()` übernehmen nun `machines` (`0..4`) sowie `machineRealLevel` in `research_games` (Spieler-Historie, `rounds`-Subcollection und öffentliche API-/MCP-Exports) statt sie bei der Anonymisierung zu verwerfen.
 
