@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unpublished]
+## [3.8.3] - 2026-12-15
 ### Changed
 - Frontend-Abhängigkeit (`firebase-tools`) innerhalb der Semver-Grenzen aktualisiert (`package-lock.json`).
 
